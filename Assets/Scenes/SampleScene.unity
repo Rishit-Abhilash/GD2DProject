@@ -132,6 +132,7 @@ GameObject:
   - component: {fileID: 63782185}
   - component: {fileID: 63782187}
   - component: {fileID: 63782188}
+  - component: {fileID: 63782189}
   m_Layer: 0
   m_Name: Square (4)
   m_TagString: Untagged
@@ -166,7 +167,7 @@ Rigidbody2D:
   m_Simulated: 1
   m_UseFullKinematicContacts: 0
   m_UseAutoMass: 0
-  m_Mass: 20
+  m_Mass: 50
   m_LinearDamping: 0
   m_AngularDamping: 0.05
   m_GravityScale: 1
@@ -312,6 +313,22 @@ BoxCollider2D:
   m_AutoTiling: 0
   m_Size: {x: 1, y: 1}
   m_EdgeRadius: 0
+--- !u!114 &63782189
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 63782182}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5896cfcce04dbc442a4de3a2ace06d85, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::RopeMagnet
+  floorLayer:
+    serializedVersion: 2
+    m_Bits: 8
+  attachRange: 1
 --- !u!1 &180049516
 GameObject:
   m_ObjectHideFlags: 0
@@ -985,7 +1002,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 34fcca818e74e6c478f2a1529803eaf5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::FollowMouse
-  moveSpeed: 10
+  moveSpeed: 5000
   instantFollow: 0
 --- !u!61 &600638131
 BoxCollider2D:
@@ -1045,8 +1062,8 @@ Rigidbody2D:
   m_Simulated: 1
   m_UseFullKinematicContacts: 0
   m_UseAutoMass: 0
-  m_Mass: 1
-  m_LinearDamping: 0
+  m_Mass: 100
+  m_LinearDamping: 25
   m_AngularDamping: 0.05
   m_GravityScale: 1
   m_Material: {fileID: 0}
@@ -1629,6 +1646,52 @@ SurfaceEffector2D:
   m_UseContactForce: 0
   m_UseFriction: 1
   m_UseBounce: 1
+--- !u!1 &1559791216
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1559791218}
+  - component: {fileID: 1559791217}
+  m_Layer: 0
+  m_Name: Spawner (1)
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1559791217
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1559791216}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3bdd51a5cedea644888c1f429a8b36c2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ObjectSpawner
+  objectToSpawn: {fileID: 8789955975827657498, guid: bd1d7cbac27d9c944b55963a4cf654ee, type: 3}
+  spawnInterval: 10
+--- !u!4 &1559791218
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1559791216}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 4.68, y: -0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1693896145
 GameObject:
   m_ObjectHideFlags: 0
@@ -1659,7 +1722,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ObjectSpawner
   objectToSpawn: {fileID: 8789955975827657498, guid: bd1d7cbac27d9c944b55963a4cf654ee, type: 3}
-  spawnInterval: 5
+  spawnInterval: 15
 --- !u!4 &1693896147
 Transform:
   m_ObjectHideFlags: 0
@@ -1669,7 +1732,7 @@ Transform:
   m_GameObject: {fileID: 1693896145}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -10.58, y: -2.06, z: 0}
+  m_LocalPosition: {x: -5.16, y: 0.18, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1684,5 +1747,6 @@ SceneRoots:
   - {fileID: 600638129}
   - {fileID: 376182388}
   - {fileID: 1693896147}
+  - {fileID: 1559791218}
   - {fileID: 867320422}
   - {fileID: 1474746167}

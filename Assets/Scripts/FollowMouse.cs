@@ -36,8 +36,9 @@ public class FollowMouse : MonoBehaviour
         }
         else
         {
-            Vector2 nextPos = Vector2.Lerp(rb.position, targetPos, moveSpeed * Time.fixedDeltaTime);
-            rb.MovePosition(nextPos);
+            //Vector2 nextPos = Vector2.Lerp(rb.position, targetPos, moveSpeed * Time.fixedDeltaTime);
+            //rb.MovePosition(nextPos);
+            rb.AddForce(new Vector3( targetPos.x-transform.position.x, targetPos.y - transform.position.y)*moveSpeed);
         }
     }
 }
