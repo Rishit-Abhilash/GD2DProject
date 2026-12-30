@@ -85,5 +85,17 @@ public class DayNightCycle : MonoBehaviour
             globalLight.intensity = Mathf.Lerp(1.05f, 0.32f, t);
             globalLight.color = Color.Lerp(Color.white, new Color(0.55f, 0.65f, 0.95f, 1f), Mathf.SmoothStep(0.4f, 1f, t));
         }
+
+        // Drive 3D LowPoly3D shader sun direction, key color, and ambient color
+        float sunAngle = Mathf.Lerp(0.35f, 2.75f, t); // Arcs from morning right to sunset left
+        Vector3 sunDir = new Vector3(Mathf.Cos(sunAngle), Mathf.Max(0.18f, Mathf.Sin(sunAngle)), -0.55f).normalized;
+        Color sunCol = t < 0.65f
+            ? Color.Lerp(new Color(1.0f, 0.97f, 0.90f, 1f), new Color(1.0f, 0.56f, 0.30f, 1f), t / 0.65f)
+            : Color.Lerp(new Color(1.0f, 0.56f, 0.30f, 1f), new Color(0.28f, 0.34f, 0.58f, 1f), (t - 0.65f) / 0.35f);
+        Color ambCol = Color.Lerp(new Color(0.40f, 0.48f, 0.58f, 1f), new Color(0.10f, 0.12f, 0.22f, 1f), t);
+
+        Shader.SetGlobalVector("_GlobalSunDir", sunDir);
+        Shader.SetGlobalColor("_GlobalSunColor", sunCol);
+        Shader.SetGlobalColor("_GlobalAmbientColor", ambCol);
     }
 }

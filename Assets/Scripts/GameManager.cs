@@ -38,6 +38,7 @@ public class GameManager : MonoBehaviour
     void Awake()
     {
         AutoFindReferences();
+        Placeholder3DBuilder.ConvertEntireScene();
     }
 
     void OnEnable()

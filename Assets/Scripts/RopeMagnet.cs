@@ -25,6 +25,13 @@ public class RopeMagnet : MonoBehaviour
     private Rigidbody2D attachedBody;
     private Collider2D magnetCol;
     private SpriteRenderer spriteRenderer;
+    private MeshRenderer visual3DRenderer;
+
+    public void SetVisual3DRenderer(MeshRenderer renderer)
+    {
+        visual3DRenderer = renderer;
+        UpdateVisual(false);
+    }
 
     void Start()
     {
@@ -133,18 +140,28 @@ public class RopeMagnet : MonoBehaviour
 
     private void UpdateVisual(bool hasCandidate)
     {
-        if (spriteRenderer == null) return;
+        Color targetColor = idleColor;
+        Color emission = Color.black;
+
         if (IsHolding)
         {
-            spriteRenderer.color = holdingColor;
+            targetColor = holdingColor;
+            emission = holdingColor * 0.35f;
         }
         else if (hasCandidate)
         {
-            spriteRenderer.color = readyColor;
+            targetColor = readyColor;
+            emission = readyColor * 0.35f;
         }
-        else
+
+        if (spriteRenderer != null && spriteRenderer.enabled)
         {
-            spriteRenderer.color = idleColor;
+            spriteRenderer.color = targetColor;
+        }
+
+        if (visual3DRenderer != null)
+        {
+            Placeholder3DBuilder.SetMaterialColor(visual3DRenderer, targetColor, emission);
         }
     }
 
