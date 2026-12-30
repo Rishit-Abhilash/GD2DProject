@@ -42,6 +42,7 @@ public class FloorBlock : MonoBehaviour
     private Collider2D col;
     private PhysicsMaterial2D runtimeMat;
     private MeshRenderer bodyMeshRenderer;
+    private int wallMaterialIndex;
     private GameObject crackOverlay;
     private GameObject parachuteVisual;
     private float spawnGraceTime = 1.2f;
@@ -113,7 +114,7 @@ public class FloorBlock : MonoBehaviour
         }
 
         baseColor = GetDisplayColor(blockType);
-        bodyMeshRenderer = Placeholder3DBuilder.BuildFloorBlock3D(transform, blockType, out crackOverlay);
+        bodyMeshRenderer = Placeholder3DBuilder.BuildFloorBlock3D(transform, blockType, out wallMaterialIndex, out crackOverlay);
         if (IsCracked)
         {
             ApplyCrackedVisual();
@@ -200,7 +201,7 @@ public class FloorBlock : MonoBehaviour
     {
         Color damaged = baseColor * 0.65f;
         damaged.a = 1f;
-        Placeholder3DBuilder.SetMaterialColor(bodyMeshRenderer, damaged);
+        Placeholder3DBuilder.SetMaterialColor(bodyMeshRenderer, damaged, null, wallMaterialIndex);
         if (crackOverlay != null) crackOverlay.SetActive(true);
     }
 
@@ -214,9 +215,9 @@ public class FloorBlock : MonoBehaviour
     {
         return type switch
         {
-            BlockColorType.Green => new Color(0.24f, 0.72f, 0.45f, 1f),
-            BlockColorType.Red => new Color(0.84f, 0.28f, 0.28f, 1f),
-            BlockColorType.Yellow => new Color(0.95f, 0.80f, 0.24f, 1f),
+            BlockColorType.Green => new Color(0.37f, 0.84f, 0.56f, 1f),
+            BlockColorType.Red => new Color(0.91f, 0.36f, 0.35f, 1f),
+            BlockColorType.Yellow => new Color(0.98f, 0.88f, 0.42f, 1f),
             _ => Color.white
         };
     }

@@ -75,6 +75,10 @@ public class CargoDropSpawner : MonoBehaviour
     private IEnumerator DropSupplyWave()
     {
         isDroppingWave = true;
+
+        // Fly a cartoon cargo plane overhead across the left supply drop zone!
+        Placeholder3DBuilder.SpawnCargoPlane3D(new Vector3(dropCenterX - 10f, dropHeightY + 2.4f, 1.2f), true);
+
         List<BlockColorType> waveColors = ChooseWaveColors();
 
         for (int i = 0; i < waveColors.Count; i++)

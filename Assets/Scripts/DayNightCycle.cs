@@ -86,16 +86,20 @@ public class DayNightCycle : MonoBehaviour
             globalLight.color = Color.Lerp(Color.white, new Color(0.55f, 0.65f, 0.95f, 1f), Mathf.SmoothStep(0.4f, 1f, t));
         }
 
-        // Drive 3D LowPoly3D shader sun direction, key color, and ambient color
+        // Drive CartoonToon3D / LowPoly3D shader globals (sun arc, cel shadow tint, ambient)
         float sunAngle = Mathf.Lerp(0.35f, 2.75f, t); // Arcs from morning right to sunset left
-        Vector3 sunDir = new Vector3(Mathf.Cos(sunAngle), Mathf.Max(0.18f, Mathf.Sin(sunAngle)), -0.55f).normalized;
+        Vector3 sunDir = new Vector3(Mathf.Cos(sunAngle), Mathf.Max(0.22f, Mathf.Sin(sunAngle)), -0.58f).normalized;
         Color sunCol = t < 0.65f
             ? Color.Lerp(new Color(1.0f, 0.97f, 0.90f, 1f), new Color(1.0f, 0.56f, 0.30f, 1f), t / 0.65f)
-            : Color.Lerp(new Color(1.0f, 0.56f, 0.30f, 1f), new Color(0.28f, 0.34f, 0.58f, 1f), (t - 0.65f) / 0.35f);
-        Color ambCol = Color.Lerp(new Color(0.40f, 0.48f, 0.58f, 1f), new Color(0.10f, 0.12f, 0.22f, 1f), t);
+            : Color.Lerp(new Color(1.0f, 0.56f, 0.30f, 1f), new Color(0.32f, 0.38f, 0.64f, 1f), (t - 0.65f) / 0.35f);
+        Color ambCol = Color.Lerp(new Color(0.46f, 0.54f, 0.66f, 1f), new Color(0.14f, 0.16f, 0.28f, 1f), t);
+        Color shadowTint = t < 0.65f
+            ? Color.Lerp(new Color(0.56f, 0.64f, 0.84f, 1f), new Color(0.68f, 0.42f, 0.58f, 1f), t / 0.65f)
+            : Color.Lerp(new Color(0.68f, 0.42f, 0.58f, 1f), new Color(0.26f, 0.30f, 0.52f, 1f), (t - 0.65f) / 0.35f);
 
         Shader.SetGlobalVector("_GlobalSunDir", sunDir);
         Shader.SetGlobalColor("_GlobalSunColor", sunCol);
         Shader.SetGlobalColor("_GlobalAmbientColor", ambCol);
+        Shader.SetGlobalColor("_GlobalShadowTint", shadowTint);
     }
 }

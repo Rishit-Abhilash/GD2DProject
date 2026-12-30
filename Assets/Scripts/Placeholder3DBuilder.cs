@@ -4,47 +4,75 @@ using UnityEngine;
 public static class Placeholder3DBuilder
 {
     private const string VisualRootName = "Visual3D";
-    private static Shader cachedShader;
+    private static Shader cachedToonShader;
     private static readonly Dictionary<string, Material> materialCache = new Dictionary<string, Material>();
 
-    public static Material GetMaterial(Color baseColor, Color? emission = null)
+    public static Shader GetToonShader()
+    {
+        if (cachedToonShader == null)
+        {
+            cachedToonShader = Shader.Find("Custom/CartoonToon3D");
+            if (cachedToonShader == null)
+                cachedToonShader = Shader.Find("Custom/LowPoly3D");
+            if (cachedToonShader == null)
+                cachedToonShader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (cachedToonShader == null)
+                cachedToonShader = Shader.Find("Sprites/Default");
+        }
+        return cachedToonShader;
+    }
+
+    public static Material GetMaterial(
+        Color baseColor,
+        Color? emission = null,
+        float specularStrength = 0.12f,
+        float outlinePixels = 1.25f,
+        Texture2D baseMap = null,
+        Color? outlineColor = null)
     {
         Color em = emission ?? Color.black;
-        string key = $"{baseColor.r:F2}_{baseColor.g:F2}_{baseColor.b:F2}_{em.r:F2}_{em.g:F2}_{em.b:F2}";
+        Color ol = outlineColor ?? new Color(0.12f, 0.13f, 0.18f, 1f);
+        string texKey = baseMap != null ? baseMap.name : "notex";
+        string key = $"{baseColor.r:F2}_{baseColor.g:F2}_{baseColor.b:F2}_{em.r:F2}_{em.g:F2}_{em.b:F2}_{specularStrength:F2}_{outlinePixels:F2}_{ol.r:F2}_{ol.g:F2}_{ol.b:F2}_{texKey}";
         if (materialCache.TryGetValue(key, out Material cached) && cached != null)
         {
             return cached;
         }
 
-        if (cachedShader == null)
-        {
-            cachedShader = Shader.Find("Custom/LowPoly3D");
-            if (cachedShader == null)
-                cachedShader = Shader.Find("Universal Render Pipeline/Unlit");
-            if (cachedShader == null)
-                cachedShader = Shader.Find("Sprites/Default");
-        }
-
-        Material mat = new Material(cachedShader);
-        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
-        if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseColor);
-        if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", em);
-
+        Material mat = CreateUniqueMaterial(baseColor, emission, specularStrength, outlinePixels, baseMap, ol);
         materialCache[key] = mat;
         return mat;
     }
 
-    public static Material CreateUniqueMaterial(Color baseColor, Color? emission = null)
+    public static Material CreateUniqueMaterial(
+        Color baseColor,
+        Color? emission = null,
+        float specularStrength = 0.12f,
+        float outlinePixels = 1.25f,
+        Texture2D baseMap = null,
+        Color? outlineColor = null)
     {
-        Material shared = GetMaterial(baseColor, emission);
-        return new Material(shared);
+        Color em = emission ?? Color.black;
+        Color ol = outlineColor ?? new Color(0.12f, 0.13f, 0.18f, 1f);
+        Material mat = new Material(GetToonShader());
+        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
+        if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseColor);
+        if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", em);
+        if (mat.HasProperty("_SpecularStrength")) mat.SetFloat("_SpecularStrength", specularStrength);
+        if (mat.HasProperty("_OutlineWidth")) mat.SetFloat("_OutlineWidth", outlinePixels);
+        if (mat.HasProperty("_OutlineColor")) mat.SetColor("_OutlineColor", ol);
+        if (baseMap != null && mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", baseMap);
+        return mat;
     }
 
-    public static void SetMaterialColor(Renderer renderer, Color baseColor, Color? emission = null)
+    public static void SetMaterialColor(Renderer renderer, Color baseColor, Color? emission = null, int materialIndex = 0)
     {
         if (renderer == null) return;
-        Material mat = Application.isPlaying ? renderer.material : renderer.sharedMaterial;
+        Material[] mats = Application.isPlaying ? renderer.materials : renderer.sharedMaterials;
+        if (mats == null || materialIndex < 0 || materialIndex >= mats.Length) return;
+        Material mat = mats[materialIndex];
         if (mat == null) return;
+
         if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
         if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseColor);
         if (emission.HasValue && mat.HasProperty("_EmissionColor"))
@@ -61,35 +89,92 @@ public static class Placeholder3DBuilder
         Vector3 localScale,
         Color color,
         Vector3? localEuler = null,
-        Color? emission = null)
+        Color? emission = null,
+        float outlinePixels = 1.0f)
     {
         GameObject part = GameObject.CreatePrimitive(primitive);
         part.name = name;
         part.transform.SetParent(parent, false);
         part.transform.localPosition = localPos;
         part.transform.localScale = localScale;
-        if (localEuler.HasValue)
-        {
-            part.transform.localEulerAngles = localEuler.Value;
-        }
+        if (localEuler.HasValue) part.transform.localEulerAngles = localEuler.Value;
 
-        // Remove 3D collider so it never interferes with 2D physics
-        Collider col3D = part.GetComponent<Collider>();
-        if (col3D != null)
-        {
-            if (Application.isPlaying) Object.Destroy(col3D);
-            else Object.DestroyImmediate(col3D);
-        }
+        Strip3DColliders(part);
 
         MeshRenderer mr = part.GetComponent<MeshRenderer>();
         if (mr != null)
         {
-            mr.sharedMaterial = GetMaterial(color, emission);
+            mr.sharedMaterial = GetMaterial(color, emission, 0.08f, outlinePixels);
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             mr.receiveShadows = false;
         }
-
         return part;
+    }
+
+    private static GameObject InstantiateModel(
+        string resourcePath,
+        Transform parent,
+        string name,
+        Vector3 localPos,
+        Vector3 localScale,
+        Vector3? localEuler = null)
+    {
+        GameObject prefab = Resources.Load<GameObject>(resourcePath);
+        if (prefab == null) return null;
+
+        GameObject inst = Object.Instantiate(prefab, parent);
+        inst.name = name;
+        inst.transform.localPosition = localPos;
+        inst.transform.localScale = localScale;
+        inst.transform.localEulerAngles = localEuler ?? Vector3.zero;
+        Strip3DColliders(inst);
+        return inst;
+    }
+
+    private static void Strip3DColliders(GameObject go)
+    {
+        foreach (Collider c in go.GetComponentsInChildren<Collider>(true))
+        {
+            if (Application.isPlaying) Object.Destroy(c);
+            else Object.DestroyImmediate(c);
+        }
+    }
+
+    private static void ApplySlotMaterials(GameObject modelRoot, Dictionary<string, Material> slotPalette, Material fallbackMat)
+    {
+        if (modelRoot == null) return;
+        foreach (MeshRenderer mr in modelRoot.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            Material[] current = mr.sharedMaterials;
+            Material[] mapped = new Material[current.Length];
+            for (int i = 0; i < current.Length; i++)
+            {
+                string matName = current[i] != null ? current[i].name : "";
+                Material chosen = fallbackMat;
+                string matchedKey = null;
+                foreach (var kv in slotPalette)
+                {
+                    if (matName.IndexOf(kv.Key, System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        chosen = kv.Value;
+                        matchedKey = kv.Key;
+                        break;
+                    }
+                }
+                if (chosen != null && matchedKey != null && string.IsNullOrEmpty(chosen.name))
+                {
+                    chosen.name = matchedKey;
+                }
+                else if (chosen != null && matchedKey != null && !chosen.name.Contains(matchedKey))
+                {
+                    chosen.name = matchedKey;
+                }
+                mapped[i] = chosen;
+            }
+            mr.sharedMaterials = mapped;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+        }
     }
 
     private static Transform PrepareVisualRoot(Transform owner, bool disableSpriteRenderer = true)
@@ -128,7 +213,7 @@ public static class Placeholder3DBuilder
             cam.transform.position = p;
         }
 
-        // Helicopter
+        // Helicopter (uses the user's Blender HelicopterGame.obj!)
         GameObject heli = GameObject.Find("Helicopter");
         if (heli != null) BuildHelicopter3D(heli.transform);
 
@@ -142,10 +227,12 @@ public static class Placeholder3DBuilder
 
         // Pads
         GameObject buildPad = GameObject.Find("BuildPad");
-        if (buildPad != null) BuildPad3D(buildPad.transform, new Color(0.95f, 0.78f, 0.18f, 1f), new Color(0.95f, 0.45f, 0.12f, 1f));
+        if (buildPad != null)
+            BuildPad3D(buildPad.transform, new Color(0.96f, 0.78f, 0.16f, 1f), new Color(0.92f, 0.34f, 0.22f, 1f));
 
         GameObject dropPad = GameObject.Find("DropZonePad");
-        if (dropPad != null) BuildPad3D(dropPad.transform, new Color(0.22f, 0.72f, 0.95f, 1f), new Color(0.95f, 0.95f, 0.98f, 1f));
+        if (dropPad != null)
+            BuildPad3D(dropPad.transform, new Color(0.24f, 0.76f, 0.96f, 1f), new Color(0.96f, 0.97f, 0.99f, 1f));
 
         // Obstacle Buildings
         GameObject obsL = GameObject.Find("ObstacleBuilding_Left");
@@ -154,7 +241,7 @@ public static class Placeholder3DBuilder
         GameObject obsR = GameObject.Find("ObstacleBuilding_Right");
         if (obsR != null) BuildObstacleBuilding3D(obsR.transform);
 
-        // Optional unused conveyor platform off-left
+        // Hide unused conveyor platform off-left
         GameObject sq = GameObject.Find("Square");
         if (sq != null && sq.transform.parent == null)
         {
@@ -162,65 +249,111 @@ public static class Placeholder3DBuilder
             if (sr != null) sr.enabled = false;
         }
 
-        // Background 3D low-poly city skyline for depth
+        // Background 3D low-poly cartoon city skyline + drifting clouds
         BuildBackgroundSkyline3D();
+
+        // Ensure WeatherVisuals3D exists on GameSystems for cartoon rain/wind/clouds
+        GameObject sys = GameObject.Find("GameSystems");
+        if (sys != null && sys.GetComponent<WeatherVisuals3D>() == null)
+        {
+            sys.AddComponent<WeatherVisuals3D>();
+        }
     }
 
     public static void BuildHelicopter3D(Transform heli)
     {
         Transform root = PrepareVisualRoot(heli);
 
-        Color yellow = new Color(0.96f, 0.78f, 0.16f, 1f);
-        Color darkTrim = new Color(0.18f, 0.21f, 0.26f, 1f);
-        Color glass = new Color(0.28f, 0.65f, 0.88f, 1f);
-        Color stripe = new Color(0.86f, 0.28f, 0.22f, 1f);
+        // Helicopter root has scale (2, 2, 1) — compensate on Visual3D so child HelicopterModel rotates in uniform 3D space!
+        root.localScale = new Vector3(0.56f, 0.56f, 1.12f);
 
-        // Note: Helicopter root has localScale (2, 2, 1), so local units are half world units.
-        // Main fuselage
-        CreatePart(root, "Fuselage", PrimitiveType.Cube, new Vector3(0.02f, 0.02f, 0f), new Vector3(0.52f, 0.28f, 0.56f), yellow);
-        // Rounded nose / cockpit glass
-        CreatePart(root, "CockpitGlass", PrimitiveType.Cube, new Vector3(0.18f, 0.05f, 0f), new Vector3(0.26f, 0.18f, 0.50f), glass);
-        // Accent stripe
-        CreatePart(root, "Stripe", PrimitiveType.Cube, new Vector3(-0.02f, -0.05f, 0f), new Vector3(0.54f, 0.05f, 0.58f), stripe);
+        GameObject model = InstantiateModel(
+            "Models/HelicopterGame",
+            root,
+            "HelicopterModel",
+            new Vector3(0.03f, -0.03f, 0f),
+            Vector3.one);
 
-        // Tail boom + fin
-        CreatePart(root, "TailBoom", PrimitiveType.Cube, new Vector3(-0.42f, 0.04f, 0f), new Vector3(0.46f, 0.09f, 0.16f), yellow);
-        CreatePart(root, "TailFin", PrimitiveType.Cube, new Vector3(-0.63f, 0.12f, 0f), new Vector3(0.11f, 0.22f, 0.08f), stripe);
+        Color yellow = new Color(0.97f, 0.78f, 0.15f, 1f);
+        Color red = new Color(0.89f, 0.26f, 0.20f, 1f);
+        Color darkSteel = new Color(0.20f, 0.23f, 0.29f, 1f);
 
-        // Tail rotor
-        GameObject tailRotor = new GameObject("TailRotorHub");
-        tailRotor.transform.SetParent(root, false);
-        tailRotor.transform.localPosition = new Vector3(-0.64f, 0.16f, -0.08f);
-        SpinRotor3D tailSpin = tailRotor.AddComponent<SpinRotor3D>();
-        tailSpin.axis = Vector3.forward;
-        tailSpin.degreesPerSecond = 1440f;
-        CreatePart(tailRotor.transform, "TailBlade", PrimitiveType.Cube, Vector3.zero, new Vector3(0.03f, 0.20f, 0.02f), darkTrim);
+        if (model != null)
+        {
+            Texture2D heliTex = Resources.Load<Texture2D>("Models/HelicopterTexture");
+            Material heliMat = GetMaterial(
+                heliTex != null ? Color.white : yellow,
+                null,
+                0.08f,
+                1.25f,
+                heliTex);
 
-        // Main rotor mast & spinning blades
-        CreatePart(root, "RotorMast", PrimitiveType.Cylinder, new Vector3(0.02f, 0.20f, 0f), new Vector3(0.07f, 0.07f, 0.14f), darkTrim);
-        GameObject mainRotor = new GameObject("MainRotorHub");
-        mainRotor.transform.SetParent(root, false);
-        mainRotor.transform.localPosition = new Vector3(0.02f, 0.26f, 0f);
-        SpinRotor3D mainSpin = mainRotor.AddComponent<SpinRotor3D>();
-        mainSpin.axis = Vector3.up;
-        mainSpin.degreesPerSecond = 1080f;
-        CreatePart(mainRotor.transform, "BladeA", PrimitiveType.Cube, Vector3.zero, new Vector3(1.15f, 0.025f, 0.10f), darkTrim);
-        CreatePart(mainRotor.transform, "BladeB", PrimitiveType.Cube, Vector3.zero, new Vector3(0.10f, 0.025f, 1.15f), darkTrim);
+            foreach (MeshRenderer mr in model.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                Material[] mats = new Material[mr.sharedMaterials.Length];
+                for (int i = 0; i < mats.Length; i++) mats[i] = heliMat;
+                mr.sharedMaterials = mats;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
 
-        // Landing skids
-        CreatePart(root, "SkidFront", PrimitiveType.Cube, new Vector3(0.03f, -0.20f, -0.24f), new Vector3(0.58f, 0.04f, 0.06f), darkTrim);
-        CreatePart(root, "SkidBack", PrimitiveType.Cube, new Vector3(0.03f, -0.20f, 0.24f), new Vector3(0.58f, 0.04f, 0.06f), darkTrim);
-        CreatePart(root, "StrutFL", PrimitiveType.Cube, new Vector3(0.16f, -0.15f, -0.20f), new Vector3(0.04f, 0.12f, 0.05f), darkTrim);
-        CreatePart(root, "StrutRL", PrimitiveType.Cube, new Vector3(-0.10f, -0.15f, -0.20f), new Vector3(0.04f, 0.12f, 0.05f), darkTrim);
-        CreatePart(root, "StrutFR", PrimitiveType.Cube, new Vector3(0.16f, -0.15f, 0.20f), new Vector3(0.04f, 0.12f, 0.05f), darkTrim);
-        CreatePart(root, "StrutRR", PrimitiveType.Cube, new Vector3(-0.10f, -0.15f, 0.20f), new Vector3(0.04f, 0.12f, 0.05f), darkTrim);
+            // Mount cartoon spinning Main Rotor cleanly on top of the Blender engine cowling
+            // (Unity flips OBJ X on import, so cowling sits at +X and tail sits at +X!)
+            GameObject mainRotor = InstantiateModel(
+                "Models/RotorBlades",
+                model.transform,
+                "MainRotor",
+                new Vector3(0.12f, 0.48f, 0f),
+                new Vector3(1.45f, 1.45f, 1.45f));
+
+            if (mainRotor != null)
+            {
+                ApplySlotMaterials(mainRotor, new Dictionary<string, Material>
+                {
+                    { "Hub", GetMaterial(darkSteel, null, 0.14f, 1.0f) },
+                    { "Blade", GetMaterial(new Color(0.24f, 0.27f, 0.34f, 1f), null, 0.12f, 0.9f) },
+                    { "Accent", GetMaterial(red, null, 0.14f, 0.9f) }
+                }, GetMaterial(darkSteel, null, 0.12f, 0.9f));
+
+                SpinRotor3D spin = mainRotor.AddComponent<SpinRotor3D>();
+                spin.axis = Vector3.up;
+                spin.degreesPerSecond = 1140f;
+            }
+
+            // Mount cartoon spinning Tail Rotor right on the Blender tail fin hub
+            GameObject tailRotor = InstantiateModel(
+                "Models/TailRotor",
+                model.transform,
+                "TailRotor",
+                new Vector3(1.33f, 0.32f, -0.05f),
+                new Vector3(1.15f, 1.15f, 1.15f));
+
+            if (tailRotor != null)
+            {
+                ApplySlotMaterials(tailRotor, new Dictionary<string, Material>
+                {
+                    { "Hub", GetMaterial(darkSteel, null, 0.14f, 0.85f) },
+                    { "Blade", GetMaterial(darkSteel, null, 0.12f, 0.85f) },
+                    { "Accent", GetMaterial(red, null, 0.14f, 0.85f) }
+                }, GetMaterial(darkSteel, null, 0.12f, 0.85f));
+
+                SpinRotor3D spin = tailRotor.AddComponent<SpinRotor3D>();
+                spin.axis = Vector3.forward;
+                spin.degreesPerSecond = 1520f;
+            }
+        }
+        else
+        {
+            // Fallback primitive silhouette if OBJ hasn't imported yet
+            CreatePart(root, "Fuselage", PrimitiveType.Cube, new Vector3(0.02f, 0.02f, 0f), new Vector3(0.52f, 0.28f, 0.56f), yellow);
+        }
     }
 
     public static void BuildChain3D(Transform chainRoot)
     {
-        Color linkMetal = new Color(0.28f, 0.31f, 0.37f, 1f);
-        Color pinMetal = new Color(0.52f, 0.56f, 0.62f, 1f);
-        Color magnetHousing = new Color(0.20f, 0.23f, 0.28f, 1f);
+        Color linkMetal = new Color(0.32f, 0.36f, 0.44f, 1f);
+        Color hazardYellow = new Color(0.98f, 0.88f, 0.36f, 1f);
+        Color magnetSteel = new Color(0.26f, 0.30f, 0.38f, 1f);
 
         for (int i = 0; i < chainRoot.childCount; i++)
         {
@@ -231,24 +364,62 @@ public static class Placeholder3DBuilder
             {
                 Transform root = PrepareVisualRoot(child);
                 // Magnet bar has localScale (0.8, 0.2, 1.0)
-                CreatePart(root, "Housing", PrimitiveType.Cube, new Vector3(0f, 0.1f, 0f), new Vector3(1.05f, 0.85f, 0.75f), magnetHousing);
-                GameObject core = CreatePart(root, "MagnetCore", PrimitiveType.Cube, new Vector3(0f, -0.35f, 0f), new Vector3(0.95f, 0.45f, 0.68f), new Color(0.18f, 0.21f, 0.26f, 1f));
-                MeshRenderer coreRenderer = core.GetComponent<MeshRenderer>();
-                if (coreRenderer != null)
+                GameObject magModel = InstantiateModel(
+                    "Models/Electromagnet",
+                    root,
+                    "ElectromagnetModel",
+                    new Vector3(0f, 0.25f, 0f),
+                    new Vector3(0.95f, 2.35f, 0.76f));
+
+                if (magModel != null)
                 {
-                    if (Application.isPlaying)
-                        coreRenderer.material = CreateUniqueMaterial(new Color(0.18f, 0.21f, 0.26f, 1f));
-                    else
-                        coreRenderer.sharedMaterial = CreateUniqueMaterial(new Color(0.18f, 0.21f, 0.26f, 1f));
-                    magnet.SetVisual3DRenderer(coreRenderer);
+                    Material coreUnique = CreateUniqueMaterial(new Color(0.22f, 0.26f, 0.33f, 1f), Color.black, 0.22f, 1.0f);
+                    ApplySlotMaterials(magModel, new Dictionary<string, Material>
+                    {
+                        { "Steel", GetMaterial(magnetSteel, null, 0.16f, 1.15f) },
+                        { "Accent", GetMaterial(hazardYellow, null, 0.12f, 1.10f) },
+                        { "Core", coreUnique }
+                    }, GetMaterial(magnetSteel, null, 0.16f, 1.15f));
+
+                    MeshRenderer mr = magModel.GetComponentInChildren<MeshRenderer>();
+                    if (mr != null)
+                    {
+                        int coreSlot = FindMaterialSlot(mr, "Core", 2);
+                        magnet.SetVisual3DRenderer(mr, coreSlot);
+                    }
+                }
+                else
+                {
+                    GameObject core = CreatePart(root, "MagnetCore", PrimitiveType.Cube, Vector3.zero, Vector3.one, magnetSteel);
+                    magnet.SetVisual3DRenderer(core.GetComponent<MeshRenderer>(), 0);
                 }
             }
             else
             {
                 Transform root = PrepareVisualRoot(child);
-                // Chain links scale Y dynamically via RopeLengthController; Cylinder (height 2) scaled Y=0.5 matches unit height 1!
-                CreatePart(root, "LinkRod", PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.95f, 0.52f, 0.10f), linkMetal);
-                CreatePart(root, "TopPin", PrimitiveType.Cube, new Vector3(0f, 0.46f, 0f), new Vector3(1.3f, 0.14f, 0.14f), pinMetal);
+                // Chain links have parent localScale (0.1, 0.5..1.0, 1.0).
+                // Compensate non-uniform X scale on Visual3D root first so 90-degree rotated links stay uniform!
+                root.localScale = new Vector3(10f, 1f, 1f);
+                float yRot = (i % 2 == 0) ? 0f : 90f;
+                GameObject linkModel = InstantiateModel(
+                    "Models/ChainLink",
+                    root,
+                    "ChainLinkModel",
+                    Vector3.zero,
+                    new Vector3(0.24f, 1.08f, 0.24f),
+                    new Vector3(0f, yRot, 0f));
+
+                if (linkModel != null)
+                {
+                    ApplySlotMaterials(linkModel, new Dictionary<string, Material>
+                    {
+                        { "Steel", GetMaterial(linkMetal, null, 0.18f, 0.95f) }
+                    }, GetMaterial(linkMetal, null, 0.18f, 0.95f));
+                }
+                else
+                {
+                    CreatePart(root, "LinkRod", PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.95f, 0.52f, 0.10f), linkMetal);
+                }
             }
         }
     }
@@ -256,43 +427,54 @@ public static class Placeholder3DBuilder
     public static void BuildGround3D(Transform floor)
     {
         Transform root = PrepareVisualRoot(floor);
-        // Floor root has scale (64, 1, 1); local cube (1, 1, 8) spans the full width with rich 3D depth
-        CreatePart(root, "AsphaltSlab", PrimitiveType.Cube, new Vector3(0f, 0f, 0.5f), new Vector3(1f, 1f, 9f), new Color(0.22f, 0.24f, 0.28f, 1f));
-        CreatePart(root, "FrontCurb", PrimitiveType.Cube, new Vector3(0f, 0.46f, -1.6f), new Vector3(1f, 0.12f, 0.4f), new Color(0.36f, 0.38f, 0.42f, 1f));
+        // Clean pastel asphalt street + soft curb + fresh pastel grassy park strip (zero harsh outlines)
+        CreatePart(root, "AsphaltSlab", PrimitiveType.Cube, new Vector3(0f, 0f, 0.5f), new Vector3(1f, 1f, 6.2f), new Color(0.28f, 0.31f, 0.38f, 1f), null, null, 0f);
+        CreatePart(root, "FrontCurb", PrimitiveType.Cube, new Vector3(0f, 0.48f, -2.4f), new Vector3(1f, 0.18f, 0.65f), new Color(0.64f, 0.68f, 0.74f, 1f), null, null, 0f);
+        CreatePart(root, "BackParkStrip", PrimitiveType.Cube, new Vector3(0f, 0.05f, 5.4f), new Vector3(1f, 1.02f, 4.2f), new Color(0.42f, 0.76f, 0.48f, 1f), null, null, 0f);
     }
 
     public static void BuildPad3D(Transform pad, Color mainColor, Color accentColor)
     {
         Transform root = PrepareVisualRoot(pad);
-        // Pad root has scale (~4.5..5.4, 0.14, 1)
-        CreatePart(root, "PadBase", PrimitiveType.Cube, new Vector3(0f, 0f, 0f), new Vector3(1f, 1.2f, 2.2f), mainColor);
-        CreatePart(root, "PadTrim", PrimitiveType.Cube, new Vector3(0f, -0.35f, 0f), new Vector3(1.04f, 0.6f, 2.4f), new Color(0.18f, 0.20f, 0.24f, 1f));
-
-        // 4 corner beacons (keep x thin since parent X scale is ~4.5)
-        CreatePart(root, "BeaconFL", PrimitiveType.Cube, new Vector3(-0.47f, 1.1f, -0.95f), new Vector3(0.03f, 2.0f, 0.16f), accentColor);
-        CreatePart(root, "BeaconFR", PrimitiveType.Cube, new Vector3(0.47f, 1.1f, -0.95f), new Vector3(0.03f, 2.0f, 0.16f), accentColor);
-        CreatePart(root, "BeaconBL", PrimitiveType.Cube, new Vector3(-0.47f, 1.1f, 0.95f), new Vector3(0.03f, 2.0f, 0.16f), accentColor);
-        CreatePart(root, "BeaconBR", PrimitiveType.Cube, new Vector3(0.47f, 1.1f, 0.95f), new Vector3(0.03f, 2.0f, 0.16f), accentColor);
+        GameObject padModel = InstantiateModel("Models/ConstructionPad", root, "PadModel", Vector3.zero, Vector3.one);
+        if (padModel != null)
+        {
+            ApplySlotMaterials(padModel, new Dictionary<string, Material>
+            {
+                { "Deck", GetMaterial(mainColor, null, 0.06f, 1.0f) },
+                { "Trim", GetMaterial(new Color(0.28f, 0.32f, 0.40f, 1f), null, 0.06f, 1.0f) },
+                { "Accent", GetMaterial(accentColor, accentColor * 0.10f, 0.12f, 0.9f) }
+            }, GetMaterial(mainColor, null, 0.06f, 1.0f));
+        }
+        else
+        {
+            CreatePart(root, "PadBase", PrimitiveType.Cube, Vector3.zero, new Vector3(1f, 1.2f, 2.2f), mainColor);
+        }
     }
 
     public static void BuildObstacleBuilding3D(Transform building)
     {
         Transform root = PrepareVisualRoot(building);
-        Color bodyColor = new Color(0.24f, 0.27f, 0.34f, 1f);
-        Color roofTrim = new Color(0.16f, 0.18f, 0.23f, 1f);
-        Color winLit = new Color(0.95f, 0.84f, 0.48f, 1f);
-        Color winEmission = new Color(0.25f, 0.20f, 0.08f, 1f);
-
-        CreatePart(root, "TowerBody", PrimitiveType.Cube, Vector3.zero, new Vector3(1f, 1f, 3.2f), bodyColor);
-        CreatePart(root, "RoofCap", PrimitiveType.Cube, new Vector3(0f, 0.51f, 0f), new Vector3(1.06f, 0.04f, 3.4f), roofTrim);
-        CreatePart(root, "RooftopUnit", PrimitiveType.Cube, new Vector3(0.12f, 0.55f, 0.2f), new Vector3(0.45f, 0.08f, 1.1f), roofTrim);
-
-        // Simple front window grid
-        for (int row = 0; row < 5; row++)
+        GameObject towerModel = InstantiateModel("Models/ObstacleTower", root, "ObstacleTowerModel", Vector3.zero, Vector3.one);
+        if (towerModel != null)
         {
-            float y = -0.34f + row * 0.17f;
-            CreatePart(root, $"WinL_{row}", PrimitiveType.Cube, new Vector3(-0.22f, y, -1.61f), new Vector3(0.26f, 0.08f, 0.04f), winLit, null, winEmission);
-            CreatePart(root, $"WinR_{row}", PrimitiveType.Cube, new Vector3(0.22f, y, -1.61f), new Vector3(0.26f, 0.08f, 0.04f), winLit, null, winEmission);
+            Color wall = new Color(0.44f, 0.50f, 0.64f, 1f);
+            Color trim = new Color(0.32f, 0.38f, 0.50f, 1f);
+            Color accent = new Color(0.92f, 0.48f, 0.40f, 1f);
+            Color winLit = new Color(0.54f, 0.90f, 0.94f, 1f);
+            Color softInk = new Color(0.18f, 0.21f, 0.28f, 1f);
+
+            ApplySlotMaterials(towerModel, new Dictionary<string, Material>
+            {
+                { "Wall", GetMaterial(wall, null, 0.04f, 1.1f, null, softInk) },
+                { "Trim", GetMaterial(trim, null, 0.04f, 1.0f, null, softInk) },
+                { "Accent", GetMaterial(accent, null, 0.06f, 1.0f, null, softInk) },
+                { "WindowLit", GetMaterial(winLit, winLit * 0.12f, 0.25f, 0f) }
+            }, GetMaterial(wall, null, 0.04f, 1.1f, null, softInk));
+        }
+        else
+        {
+            CreatePart(root, "TowerBody", PrimitiveType.Cube, Vector3.zero, new Vector3(1f, 1f, 3.2f), new Color(0.44f, 0.50f, 0.64f, 1f));
         }
     }
 
@@ -307,93 +489,190 @@ public static class Placeholder3DBuilder
         }
 
         GameObject skyline = new GameObject(skylineName);
-        Color farColor1 = new Color(0.36f, 0.44f, 0.54f, 1f);
-        Color farColor2 = new Color(0.30f, 0.37f, 0.47f, 1f);
+        // Soft pastel atmospheric skyline so foreground helicopter & towers pop!
+        Color[] palette =
+        {
+            new Color(0.56f, 0.67f, 0.80f, 1f),
+            new Color(0.50f, 0.61f, 0.75f, 1f),
+            new Color(0.60f, 0.68f, 0.80f, 1f)
+        };
+        Color trimCol = new Color(0.44f, 0.54f, 0.68f, 1f);
+        Color winCol = new Color(0.76f, 0.90f, 0.96f, 1f);
+        Color bgInk = new Color(0.32f, 0.40f, 0.52f, 1f);
 
-        float[] heights = { 7f, 11f, 5.5f, 14f, 8.5f, 12f, 6.5f, 15f, 9f, 10.5f, 7.5f, 13f, 8f, 11.5f };
+        float[] heights = { 7.5f, 12f, 6f, 14.5f, 9f, 12.5f, 7f, 15.5f, 9.5f, 11f, 8f, 13.5f, 8.5f, 12f, 10f };
         for (int i = 0; i < heights.Length; i++)
         {
-            float x = -14f + i * 4.8f;
+            float x = -15f + i * 4.7f;
             float h = heights[i];
-            float z = (i % 2 == 0) ? 7.5f : 11.5f;
-            float w = (i % 3 == 0) ? 3.8f : 2.9f;
-            Color c = (i % 2 == 0) ? farColor1 : farColor2;
+            float z = (i % 2 == 0) ? 8.0f : 12.0f;
+            float w = (i % 3 == 0) ? 3.5f : 2.7f;
+            Color wall = palette[i % palette.Length];
 
-            CreatePart(skyline.transform, $"BgBuilding_{i}", PrimitiveType.Cube, new Vector3(x, -4.5f + h * 0.5f, z), new Vector3(w, h, 3.0f), c);
+            GameObject bg = InstantiateModel(
+                "Models/ObstacleTower",
+                skyline.transform,
+                $"BgTower_{i}",
+                new Vector3(x, -4.5f + h * 0.5f, z),
+                new Vector3(w, h, 1.1f));
+
+            if (bg != null)
+            {
+                ApplySlotMaterials(bg, new Dictionary<string, Material>
+                {
+                    { "Wall", GetMaterial(wall, null, 0f, 0.75f, null, bgInk) },
+                    { "Trim", GetMaterial(trimCol, null, 0f, 0.75f, null, bgInk) },
+                    { "Accent", GetMaterial(trimCol, null, 0f, 0.75f, null, bgInk) },
+                    { "WindowLit", GetMaterial(winCol, winCol * 0.06f, 0f, 0f) }
+                }, GetMaterial(wall, null, 0f, 0.75f, null, bgInk));
+            }
+            else
+            {
+                CreatePart(skyline.transform, $"BgBuilding_{i}", PrimitiveType.Cube, new Vector3(x, -4.5f + h * 0.5f, z), new Vector3(w, h, 3.0f), wall, null, null, 0.7f);
+            }
         }
     }
 
-    public static MeshRenderer BuildFloorBlock3D(Transform blockTransform, BlockColorType type, out GameObject crackOverlay)
+    public static MeshRenderer BuildFloorBlock3D(
+        Transform blockTransform,
+        BlockColorType type,
+        out int wallMaterialIndex,
+        out GameObject crackOverlay)
     {
         Transform root = PrepareVisualRoot(blockTransform);
+        wallMaterialIndex = 0;
 
-        Color bodyColor = FloorBlock.GetDisplayColor(type);
-        Color trimColor = bodyColor * 0.65f;
-        trimColor.a = 1f;
-        Color windowColor = type == BlockColorType.Yellow
-            ? new Color(0.76f, 0.92f, 0.99f, 1f)
-            : new Color(0.62f, 0.80f, 0.92f, 1f);
-
-        // Floor.prefab has localScale (2, 2, 1) and BoxCollider2D size (0.64, 0.34).
-        // So local mesh size (0.64, 0.34, 1.1) matches the 2D collider EXACTLY with nice 3D depth!
-        GameObject body = CreatePart(root, "BlockBody", PrimitiveType.Cube, Vector3.zero, new Vector3(0.64f, 0.31f, 1.1f), bodyColor);
-        MeshRenderer bodyRenderer = body.GetComponent<MeshRenderer>();
-        if (bodyRenderer != null)
+        string modelPath = type switch
         {
-            bodyRenderer.material = CreateUniqueMaterial(bodyColor);
+            BlockColorType.Green => "Models/FloorBlock_Standard",
+            BlockColorType.Red => "Models/FloorBlock_Heavy",
+            BlockColorType.Yellow => "Models/FloorBlock_Fragile",
+            _ => "Models/FloorBlock_Standard"
+        };
+
+        Color wallColor = FloorBlock.GetDisplayColor(type);
+        Color trimColor = Color.Lerp(wallColor, Color.white, 0.28f);
+        // Mint/aqua cartoon glass matching the helicopter's windshield!
+        Color glassColor = type == BlockColorType.Yellow
+            ? new Color(0.52f, 0.94f, 0.96f, 1f)
+            : new Color(0.42f, 0.88f, 0.92f, 1f);
+        Color steelColor = new Color(0.30f, 0.35f, 0.44f, 1f);
+        Color accentColor = type == BlockColorType.Yellow
+            ? new Color(0.94f, 0.42f, 0.36f, 1f)
+            : new Color(0.94f, 0.96f, 0.98f, 1f);
+
+        GameObject model = InstantiateModel(modelPath, root, "FloorBlockModel", Vector3.zero, Vector3.one);
+        MeshRenderer mr = null;
+
+        if (model != null)
+        {
+            Material wallUnique = CreateUniqueMaterial(wallColor, null, 0.05f, 1.2f);
+            ApplySlotMaterials(model, new Dictionary<string, Material>
+            {
+                { "Wall", wallUnique },
+                { "Trim", GetMaterial(trimColor, null, 0.05f, 1.0f) },
+                { "Glass", GetMaterial(glassColor, glassColor * 0.08f, 0.30f, 0f) },
+                { "Steel", GetMaterial(steelColor, null, 0.14f, 1.1f) },
+                { "Accent", GetMaterial(accentColor, null, 0.08f, 0.95f) }
+            }, wallUnique);
+
+            mr = model.GetComponentInChildren<MeshRenderer>();
+            if (mr != null)
+            {
+                wallMaterialIndex = FindMaterialSlot(mr, "Wall", 0);
+            }
+        }
+        else
+        {
+            GameObject fallback = CreatePart(root, "BlockBody", PrimitiveType.Cube, Vector3.zero, new Vector3(0.64f, 0.34f, 1.1f), wallColor);
+            mr = fallback.GetComponent<MeshRenderer>();
         }
 
-        // Top & bottom architectural slabs
-        CreatePart(root, "TopSlab", PrimitiveType.Cube, new Vector3(0f, 0.155f, 0f), new Vector3(0.65f, 0.03f, 1.14f), trimColor);
-        CreatePart(root, "BottomSlab", PrimitiveType.Cube, new Vector3(0f, -0.155f, 0f), new Vector3(0.65f, 0.03f, 1.14f), trimColor);
-
-        // Front & back windows
-        float winWidth = type == BlockColorType.Yellow ? 0.22f : 0.15f;
-        float winHeight = type == BlockColorType.Yellow ? 0.20f : 0.15f;
-        CreatePart(root, "WinFL", PrimitiveType.Cube, new Vector3(-0.15f, 0f, -0.555f), new Vector3(winWidth, winHeight, 0.02f), windowColor);
-        CreatePart(root, "WinFR", PrimitiveType.Cube, new Vector3(0.15f, 0f, -0.555f), new Vector3(winWidth, winHeight, 0.02f), windowColor);
-        CreatePart(root, "WinSideL", PrimitiveType.Cube, new Vector3(-0.325f, 0f, 0f), new Vector3(0.02f, winHeight, 0.45f), windowColor);
-        CreatePart(root, "WinSideR", PrimitiveType.Cube, new Vector3(0.325f, 0f, 0f), new Vector3(0.02f, winHeight, 0.45f), windowColor);
-
-        // Red (Heavy): Steel corner reinforcement girders
-        if (type == BlockColorType.Red)
-        {
-            Color steel = new Color(0.20f, 0.22f, 0.26f, 1f);
-            CreatePart(root, "GirderL", PrimitiveType.Cube, new Vector3(-0.31f, 0f, -0.54f), new Vector3(0.045f, 0.34f, 0.06f), steel);
-            CreatePart(root, "GirderR", PrimitiveType.Cube, new Vector3(0.31f, 0f, -0.54f), new Vector3(0.045f, 0.34f, 0.06f), steel);
-        }
-
-        // Crack overlay (enabled when fragile Yellow block cracks)
+        // 3D Crack overlay (enabled when fragile Yellow block cracks)
         crackOverlay = new GameObject("CrackOverlay");
         crackOverlay.transform.SetParent(root, false);
-        Color crackColor = new Color(0.12f, 0.10f, 0.10f, 1f);
-        CreatePart(crackOverlay.transform, "CrackA", PrimitiveType.Cube, new Vector3(-0.04f, 0.02f, -0.565f), new Vector3(0.24f, 0.025f, 0.02f), crackColor, new Vector3(0f, 0f, 32f));
-        CreatePart(crackOverlay.transform, "CrackB", PrimitiveType.Cube, new Vector3(0.06f, -0.03f, -0.565f), new Vector3(0.20f, 0.025f, 0.02f), crackColor, new Vector3(0f, 0f, -28f));
+        Color crackColor = new Color(0.12f, 0.13f, 0.18f, 1f);
+        CreatePart(crackOverlay.transform, "CrackA", PrimitiveType.Cube, new Vector3(-0.05f, 0.02f, -0.57f), new Vector3(0.26f, 0.024f, 0.02f), crackColor, new Vector3(0f, 0f, 34f), null, 0f);
+        CreatePart(crackOverlay.transform, "CrackB", PrimitiveType.Cube, new Vector3(0.06f, -0.03f, -0.57f), new Vector3(0.22f, 0.024f, 0.02f), crackColor, new Vector3(0f, 0f, -28f), null, 0f);
         crackOverlay.SetActive(false);
 
-        return bodyRenderer;
+        return mr;
     }
 
     public static GameObject BuildParachute3D(Transform blockTransform)
     {
-        GameObject parachute = new GameObject("Parachute3D");
-        parachute.transform.SetParent(blockTransform, false);
-        parachute.transform.localPosition = new Vector3(0f, 0.42f, 0f);
+        // Block has scale (2, 2, 1), so scale Z=2x X/Y for a uniform round cartoon canopy!
+        GameObject parachute = InstantiateModel(
+            "Models/ParachuteCanopy",
+            blockTransform,
+            "Parachute3D",
+            new Vector3(0f, 0.38f, 0f),
+            new Vector3(0.95f, 0.95f, 1.90f));
 
-        Color canopyWhite = new Color(0.95f, 0.96f, 0.98f, 1f);
-        Color canopyStripe = new Color(0.90f, 0.34f, 0.24f, 1f);
-        Color cordColor = new Color(0.22f, 0.24f, 0.28f, 1f);
+        if (parachute != null)
+        {
+            ApplySlotMaterials(parachute, new Dictionary<string, Material>
+            {
+                { "CanopyA", GetMaterial(new Color(0.98f, 0.98f, 1.0f, 1f), null, 0.05f, 1.0f) },
+                { "CanopyB", GetMaterial(new Color(0.94f, 0.42f, 0.36f, 1f), null, 0.05f, 1.0f) },
+                { "Under", GetMaterial(new Color(0.78f, 0.82f, 0.88f, 1f), null, 0f, 0f) },
+                { "Cord", GetMaterial(new Color(0.24f, 0.27f, 0.34f, 1f), null, 0f, 0.6f) }
+            }, GetMaterial(Color.white, null, 0.05f, 1.0f));
+            return parachute;
+        }
 
-        // Squashed dome canopy
-        CreatePart(parachute.transform, "Canopy", PrimitiveType.Sphere, new Vector3(0f, 0.18f, 0f), new Vector3(0.70f, 0.32f, 0.70f), canopyWhite);
-        CreatePart(parachute.transform, "CanopyBand", PrimitiveType.Cube, new Vector3(0f, 0.21f, 0f), new Vector3(0.16f, 0.28f, 0.72f), canopyStripe);
+        // Fallback
+        GameObject fb = new GameObject("Parachute3D");
+        fb.transform.SetParent(blockTransform, false);
+        fb.transform.localPosition = new Vector3(0f, 0.42f, 0f);
+        CreatePart(fb.transform, "Canopy", PrimitiveType.Sphere, new Vector3(0f, 0.18f, 0f), new Vector3(0.70f, 0.32f, 1.40f), Color.white);
+        return fb;
+    }
 
-        // 4 suspension cords
-        CreatePart(parachute.transform, "CordFL", PrimitiveType.Cylinder, new Vector3(-0.18f, -0.04f, -0.14f), new Vector3(0.015f, 0.22f, 0.015f), cordColor, new Vector3(12f, 0f, -22f));
-        CreatePart(parachute.transform, "CordFR", PrimitiveType.Cylinder, new Vector3(0.18f, -0.04f, -0.14f), new Vector3(0.015f, 0.22f, 0.015f), cordColor, new Vector3(12f, 0f, 22f));
-        CreatePart(parachute.transform, "CordBL", PrimitiveType.Cylinder, new Vector3(-0.18f, -0.04f, 0.14f), new Vector3(0.015f, 0.22f, 0.015f), cordColor, new Vector3(-12f, 0f, -22f));
-        CreatePart(parachute.transform, "CordBR", PrimitiveType.Cylinder, new Vector3(0.18f, -0.04f, 0.14f), new Vector3(0.015f, 0.22f, 0.015f), cordColor, new Vector3(-12f, 0f, 22f));
+    public static GameObject SpawnCargoPlane3D(Vector3 startPos, bool flyRight)
+    {
+        GameObject root = new GameObject("CargoPlaneFlyby");
+        root.transform.position = startPos;
+        Vector3 scale = new Vector3(flyRight ? 1.55f : -1.55f, 1.55f, 1.55f);
 
-        return parachute;
+        GameObject model = InstantiateModel("Models/CargoPlane", root.transform, "CargoPlaneModel", Vector3.zero, scale);
+        if (model != null)
+        {
+            ApplySlotMaterials(model, new Dictionary<string, Material>
+            {
+                { "Body", GetMaterial(new Color(0.97f, 0.97f, 0.99f, 1f), null, 0.08f, 1.15f) },
+                { "Accent", GetMaterial(new Color(0.94f, 0.42f, 0.36f, 1f), null, 0.08f, 1.15f) },
+                { "Glass", GetMaterial(new Color(0.46f, 0.92f, 0.96f, 1f), null, 0.32f, 0.7f) },
+                { "Steel", GetMaterial(new Color(0.30f, 0.34f, 0.42f, 1f), null, 0.12f, 1.0f) }
+            }, GetMaterial(Color.white, null, 0.08f, 1.15f));
+        }
+
+        CargoPlaneFlyby flyby = root.AddComponent<CargoPlaneFlyby>();
+        flyby.speed = flyRight ? 10.5f : -10.5f;
+        flyby.lifetime = 6.5f;
+        return root;
+    }
+
+    public static GameObject SpawnCloud3D(Transform parent, Vector3 pos, float scale)
+    {
+        GameObject model = InstantiateModel("Models/CartoonCloud", parent, "CartoonCloud", pos, Vector3.one * scale);
+        if (model != null)
+        {
+            Color cloudInk = new Color(0.48f, 0.58f, 0.70f, 1f);
+            Material mat = CreateUniqueMaterial(new Color(0.98f, 0.99f, 1.0f, 1f), null, 0f, 0.7f, null, cloudInk);
+            ApplySlotMaterials(model, new Dictionary<string, Material> { { "Cloud", mat } }, mat);
+        }
+        return model;
+    }
+
+    private static int FindMaterialSlot(MeshRenderer mr, string keyword, int fallbackIndex)
+    {
+        Material[] mats = mr.sharedMaterials;
+        for (int i = 0; i < mats.Length; i++)
+        {
+            if (mats[i] != null && mats[i].name.IndexOf(keyword, System.StringComparison.OrdinalIgnoreCase) >= 0)
+                return i;
+        }
+        return Mathf.Clamp(fallbackIndex, 0, Mathf.Max(0, mats.Length - 1));
     }
 }

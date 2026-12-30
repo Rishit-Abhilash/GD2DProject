@@ -158,9 +158,11 @@ public class GameHUD : MonoBehaviour
         }
 
         // Bottom-Center: Controls hint
-        Rect hintRect = new Rect((Screen.width - 620) * 0.5f, Screen.height - 38, 620, 28);
+        float hintW = Mathf.Min(Screen.width - 24f, 760f);
+        Rect hintRect = new Rect((Screen.width - hintW) * 0.5f, Screen.height - 38, hintW, 30);
         GUI.Box(hintRect, "", panelStyle);
-        GUI.Label(hintRect, "Mouse: Fly  |  Left-Click: Grab / Drop  |  Scroll: Rope Length  |  Space: Supply Drop", centerStyle);
+        GUIStyle hintStyle = new GUIStyle(centerStyle) { fontSize = 13 };
+        GUI.Label(hintRect, "Mouse: Fly  |  Left-Click: Grab / Drop  |  Scroll: Rope Length  |  Space: Supply Drop", hintStyle);
     }
 
     private void DrawContractorOrderCard()
