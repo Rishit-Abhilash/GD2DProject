@@ -10,9 +10,9 @@ public class CargoDropSpawner : MonoBehaviour
     [SerializeField] private BuildZone buildZone;
 
     [Header("Left Drop Zone")]
-    [SerializeField] private float dropCenterX = -6.8f;
+    [SerializeField] private float dropCenterX = -7.8f;
     [SerializeField] private float dropHeightY = 4.8f;
-    [SerializeField] private float dropSpreadX = 4.6f;
+    [SerializeField] private float dropSpreadX = 6.2f;
 
     [Header("Supply Wave Settings")]
     [SerializeField] private int blocksPerDrop = 4;
@@ -44,6 +44,17 @@ public class CargoDropSpawner : MonoBehaviour
     void Start()
     {
         nextWaveTimer = waveCooldown;
+        SyncWithDropPad();
+    }
+
+    private void SyncWithDropPad()
+    {
+        GameObject dropPad = GameObject.Find("DropZonePad");
+        if (dropPad != null)
+        {
+            dropCenterX = dropPad.transform.position.x;
+            dropSpreadX = Mathf.Max(4.2f, dropPad.transform.localScale.x - 2.4f);
+        }
     }
 
     void Update()
@@ -75,6 +86,7 @@ public class CargoDropSpawner : MonoBehaviour
     private IEnumerator DropSupplyWave()
     {
         isDroppingWave = true;
+        SyncWithDropPad();
 
         // Fly a cartoon cargo plane overhead across the left supply drop zone!
         Placeholder3DBuilder.SpawnCargoPlane3D(new Vector3(dropCenterX - 10f, dropHeightY + 2.4f, 1.2f), true);

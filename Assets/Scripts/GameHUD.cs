@@ -148,7 +148,7 @@ public class GameHUD : MonoBehaviour
                 GUI.Label(rightHint, "BUILD PAD >>>", centerStyle);
             }
 
-            Vector3 dropViewport = cam.WorldToViewportPoint(new Vector3(-6.8f, -4.4f, 0f));
+            Vector3 dropViewport = cam.WorldToViewportPoint(new Vector3(-7.8f, -4.4f, 0f));
             if (dropViewport.x < 0.02f)
             {
                 Rect leftHint = new Rect(15, Screen.height * 0.5f - 20, 195, 36);

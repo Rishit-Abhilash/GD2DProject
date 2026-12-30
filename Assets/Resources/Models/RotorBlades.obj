@@ -1,4 +1,5 @@
 # Stylized Cartoon Low-Poly Model: RotorBlades
+mtllib CartoonPalette.mtl
 o RotorBlades
 v 0.060000 -0.110000 0.000000
 v 0.050000 0.010000 0.000000

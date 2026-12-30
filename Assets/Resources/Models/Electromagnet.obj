@@ -1,4 +1,5 @@
 # Stylized Cartoon Low-Poly Model: Electromagnet
+mtllib CartoonPalette.mtl
 o Electromagnet
 v 0.517373 -0.180000 0.214303
 v 0.406507 0.540000 0.168381

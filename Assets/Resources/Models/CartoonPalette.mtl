@@ -1,0 +1,57 @@
+# Shared Cartoon Low-Poly Material Library for Unity OBJ Submesh Preservation
+newmtl Wall
+Kd 0.8 0.8 0.8
+newmtl Trim
+Kd 0.6 0.6 0.6
+newmtl Glass
+Kd 0.45 0.90 0.95
+newmtl Steel
+Kd 0.28 0.32 0.40
+newmtl Accent
+Kd 0.92 0.42 0.34
+newmtl CanopyA
+Kd 0.98 0.98 1.0
+newmtl CanopyB
+Kd 0.92 0.38 0.34
+newmtl Under
+Kd 0.78 0.82 0.88
+newmtl Cord
+Kd 0.22 0.25 0.32
+newmtl Core
+Kd 0.25 0.85 0.68
+newmtl Hub
+Kd 0.24 0.28 0.35
+newmtl Blade
+Kd 0.22 0.25 0.32
+newmtl Body
+Kd 0.96 0.84 0.32
+newmtl Frame
+Kd 0.24 0.48 0.72
+newmtl Rib
+Kd 0.42 0.74 0.96
+newmtl Deck
+Kd 0.98 0.86 0.28
+newmtl WindowLit
+Kd 0.54 0.90 0.94
+newmtl Cloud
+Kd 0.98 0.99 1.0
+newmtl Track
+Kd 0.22 0.25 0.31
+newmtl Beacon
+Kd 0.98 0.52 0.18
+newmtl Post
+Kd 0.34 0.38 0.46
+newmtl Wood
+Kd 0.84 0.65 0.43
+newmtl Rail
+Kd 0.98 0.86 0.34
+newmtl Base
+Kd 0.24 0.27 0.33
+newmtl Orange
+Kd 0.98 0.50 0.20
+newmtl White
+Kd 0.97 0.98 1.0
+newmtl Pallet
+Kd 0.68 0.50 0.32
+newmtl Crate
+Kd 0.78 0.58 0.36

@@ -5,10 +5,19 @@ using UnityEngine;
 public class BuildZone : MonoBehaviour
 {
     [Header("Zone Dimensions")]
-    [SerializeField] private float zoneWidth = 4.5f;
+    [SerializeField] private float zoneWidth = 2.5f;
     [SerializeField] private float maxTowerHeight = 28f;
     [SerializeField] private float groundY = -4.45f;
-    [SerializeField] private float padStepX = 6.5f;
+    [SerializeField] private float padStepX = 5.2f;
+
+    void Start()
+    {
+        // Keep BuildZone width synced with the visual BuildPad width
+        if (transform.localScale.x > 0.5f)
+        {
+            zoneWidth = Mathf.Max(2.2f, transform.localScale.x + 0.15f);
+        }
+    }
 
     [Header("Stability & Scoring")]
     [SerializeField] private float settledSpeedThreshold = 0.35f;

@@ -1,4 +1,5 @@
 # Stylized Cartoon Low-Poly Model: FloorBlock_Fragile
+mtllib CartoonPalette.mtl
 o FloorBlock_Fragile
 v -0.250900 -0.135000 -0.487000
 v 0.250900 -0.135000 -0.487000

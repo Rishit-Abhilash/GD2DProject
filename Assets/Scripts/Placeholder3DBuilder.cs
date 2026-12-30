@@ -202,7 +202,7 @@ public static class Placeholder3DBuilder
 
     public static void ConvertEntireScene()
     {
-        // Camera to 3D Perspective
+        // Camera to 3D Perspective + enable Post Processing so Volume Profiles appear in Game View
         Camera cam = Camera.main;
         if (cam != null)
         {
@@ -211,6 +211,9 @@ public static class Placeholder3DBuilder
             Vector3 p = cam.transform.position;
             p.z = -14.5f;
             cam.transform.position = p;
+
+            var camData = cam.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            if (camData != null) camData.renderPostProcessing = true;
         }
 
         // Helicopter (uses the user's Blender HelicopterGame.obj!)
@@ -221,22 +224,43 @@ public static class Placeholder3DBuilder
         GameObject chain = GameObject.Find("Chain");
         if (chain != null) BuildChain3D(chain.transform);
 
-        // Ground Floor
+        // Ground Floor (extend slightly further left to comfortably support the bigger construction site)
         GameObject floor = GameObject.Find("Floor");
-        if (floor != null) BuildGround3D(floor.transform);
+        if (floor != null)
+        {
+            floor.transform.position = new Vector3(16.5f, -4.96f, 0f);
+            floor.transform.localScale = new Vector3(68f, 1f, 1f);
+            BuildGround3D(floor.transform);
+        }
 
-        // Pads
+        // Smaller, tighter Yellow Build Pad
         GameObject buildPad = GameObject.Find("BuildPad");
         if (buildPad != null)
-            BuildPad3D(buildPad.transform, new Color(0.96f, 0.78f, 0.16f, 1f), new Color(0.92f, 0.34f, 0.22f, 1f));
+        {
+            if (Mathf.Abs(buildPad.transform.position.x) < 1.5f)
+            {
+                buildPad.transform.position = new Vector3(1.0f, -4.42f, 0f);
+            }
+            buildPad.transform.localScale = new Vector3(2.35f, 0.14f, 1f);
+            BuildPad3D(buildPad.transform, new Color(0.98f, 0.86f, 0.28f, 1f), new Color(0.94f, 0.42f, 0.30f, 1f));
+        }
 
+        // Bigger Blue Supply / Construction Staging Site
         GameObject dropPad = GameObject.Find("DropZonePad");
         if (dropPad != null)
-            BuildPad3D(dropPad.transform, new Color(0.24f, 0.76f, 0.96f, 1f), new Color(0.96f, 0.97f, 0.99f, 1f));
+        {
+            dropPad.transform.position = new Vector3(-7.8f, -4.42f, 0f);
+            dropPad.transform.localScale = new Vector3(8.8f, 0.14f, 1f);
+            BuildConstructionSite3D(dropPad.transform);
+        }
 
-        // Obstacle Buildings
+        // Obstacle Buildings (shift left building out to frame the wider construction site)
         GameObject obsL = GameObject.Find("ObstacleBuilding_Left");
-        if (obsL != null) BuildObstacleBuilding3D(obsL.transform);
+        if (obsL != null)
+        {
+            obsL.transform.position = new Vector3(-13.8f, -1.46f, 0f);
+            BuildObstacleBuilding3D(obsL.transform);
+        }
 
         GameObject obsR = GameObject.Find("ObstacleBuilding_Right");
         if (obsR != null) BuildObstacleBuilding3D(obsR.transform);
@@ -252,11 +276,14 @@ public static class Placeholder3DBuilder
         // Background 3D low-poly cartoon city skyline + drifting clouds
         BuildBackgroundSkyline3D();
 
-        // Ensure WeatherVisuals3D exists on GameSystems for cartoon rain/wind/clouds
+        // Ensure WeatherVisuals3D and ToonLightingController exist on GameSystems
         GameObject sys = GameObject.Find("GameSystems");
-        if (sys != null && sys.GetComponent<WeatherVisuals3D>() == null)
+        if (sys != null)
         {
-            sys.AddComponent<WeatherVisuals3D>();
+            if (sys.GetComponent<WeatherVisuals3D>() == null)
+                sys.AddComponent<WeatherVisuals3D>();
+            if (sys.GetComponent<ToonLightingController>() == null)
+                sys.AddComponent<ToonLightingController>();
         }
     }
 
@@ -450,6 +477,133 @@ public static class Placeholder3DBuilder
         {
             CreatePart(root, "PadBase", PrimitiveType.Cube, Vector3.zero, new Vector3(1f, 1.2f, 2.2f), mainColor);
         }
+    }
+
+    public static void BuildConstructionSite3D(Transform dropPad)
+    {
+        Transform root = PrepareVisualRoot(dropPad);
+
+        // Compensate pad's non-uniform scale (8.8, 0.14, 1) so every construction prop uses clean 1:1 world units!
+        Vector3 ps = dropPad.localScale;
+        GameObject siteProps = new GameObject("SiteProps");
+        siteProps.transform.SetParent(root, false);
+        siteProps.transform.localPosition = Vector3.zero;
+        siteProps.transform.localScale = new Vector3(
+            ps.x > 0.01f ? 1f / ps.x : 1f,
+            ps.y > 0.01f ? 1f / ps.y : 1f,
+            ps.z > 0.01f ? 1f / ps.z : 1f);
+
+        // 1. Wide earthy construction dirt/gravel staging yard + blue supply landing lane at z=0
+        Color dirtColor = new Color(0.76f, 0.61f, 0.43f, 1f);
+        Color dirtEdge = new Color(0.58f, 0.46f, 0.33f, 1f);
+        Color blueLane = new Color(0.32f, 0.80f, 0.96f, 1f);
+        Color curbWood = new Color(0.84f, 0.66f, 0.42f, 1f);
+
+        CreatePart(siteProps.transform, "DirtYard", PrimitiveType.Cube, new Vector3(0f, -0.02f, 0.65f), new Vector3(9.2f, 0.14f, 4.4f), dirtColor, null, null, 0.85f);
+        CreatePart(siteProps.transform, "DirtBorder", PrimitiveType.Cube, new Vector3(0f, -0.05f, 0.65f), new Vector3(9.5f, 0.10f, 4.65f), dirtEdge, null, null, 0.8f);
+        // Blue supply drop landing strip along the z=0 play lane so drop target stays unmistakable
+        CreatePart(siteProps.transform, "BlueLandingLane", PrimitiveType.Cube, new Vector3(0f, 0.03f, 0.0f), new Vector3(8.1f, 0.09f, 1.55f), blueLane, null, null, 0.9f);
+        // Low wooden formwork timber rails framing the landing lane
+        CreatePart(siteProps.transform, "FrontTimberCurb", PrimitiveType.Cube, new Vector3(0f, 0.06f, -0.84f), new Vector3(8.3f, 0.10f, 0.12f), curbWood, null, null, 0.7f);
+        CreatePart(siteProps.transform, "BackTimberCurb", PrimitiveType.Cube, new Vector3(0f, 0.06f, 0.84f), new Vector3(8.3f, 0.10f, 0.12f), curbWood, null, null, 0.7f);
+
+        // 2. Back timber retaining / shoring wall (3 sections spanning the yard at z = +2.6)
+        Color woodPlank = new Color(0.82f, 0.63f, 0.42f, 1f);
+        Color postSteel = new Color(0.34f, 0.38f, 0.46f, 1f);
+        Color railYellow = new Color(0.98f, 0.86f, 0.34f, 1f);
+        var fencePalette = new Dictionary<string, Material>
+        {
+            { "Wood", GetMaterial(woodPlank, null, 0.04f, 0.9f) },
+            { "Post", GetMaterial(postSteel, null, 0.10f, 0.9f) },
+            { "Rail", GetMaterial(railYellow, null, 0.08f, 0.9f) }
+        };
+        for (int i = 0; i < 3; i++)
+        {
+            float fx = -2.85f + i * 2.85f;
+            GameObject fence = InstantiateModel("Models/TimberFence", siteProps.transform, $"TimberFence_{i}", new Vector3(fx, 0.02f, 2.55f), new Vector3(1.12f, 1.05f, 1.0f));
+            ApplySlotMaterials(fence, fencePalette, GetMaterial(woodPlank, null, 0.04f, 0.9f));
+        }
+
+        // 3. Aesthetic Corrugated Shipping Containers (in background z > 1.3 so z=0 gameplay stays 100% clear)
+        SpawnShippingContainer(siteProps.transform, "Container_Blue", new Vector3(-3.05f, 0.04f, 1.55f), new Vector3(0f, 10f, 0f), new Vector3(0.95f, 0.95f, 0.95f),
+            new Color(0.30f, 0.66f, 0.94f, 1f));
+        SpawnShippingContainer(siteProps.transform, "Container_RedTop", new Vector3(-2.75f, 1.02f, 1.70f), new Vector3(0f, -6f, 0f), new Vector3(0.88f, 0.88f, 0.88f),
+            new Color(0.92f, 0.40f, 0.36f, 1f));
+        SpawnShippingContainer(siteProps.transform, "Container_Green", new Vector3(3.15f, 0.04f, 1.60f), new Vector3(0f, -14f, 0f), new Vector3(0.92f, 0.92f, 0.92f),
+            new Color(0.38f, 0.80f, 0.56f, 1f));
+
+        // 4. Parked Cartoon Mini Excavator (matching helicopter's lemon-yellow & aqua glass!)
+        GameObject exc = InstantiateModel("Models/MiniExcavator", siteProps.transform, "MiniExcavator", new Vector3(0.75f, 0.04f, 1.52f), new Vector3(0.95f, 0.95f, 0.95f), new Vector3(0f, 162f, 0f));
+        if (exc != null)
+        {
+            ApplySlotMaterials(exc, new Dictionary<string, Material>
+            {
+                { "Body", GetMaterial(new Color(0.98f, 0.86f, 0.32f, 1f), null, 0.10f, 1.05f) },
+                { "Track", GetMaterial(new Color(0.22f, 0.25f, 0.31f, 1f), null, 0.08f, 0.95f) },
+                { "Steel", GetMaterial(new Color(0.36f, 0.41f, 0.50f, 1f), null, 0.15f, 0.95f) },
+                { "Accent", GetMaterial(new Color(0.28f, 0.31f, 0.38f, 1f), null, 0.08f, 0.95f) },
+                { "Glass", GetMaterial(new Color(0.46f, 0.92f, 0.95f, 1f), new Color(0.04f, 0.08f, 0.08f, 1f), 0.30f, 0f) },
+                { "Beacon", GetMaterial(new Color(0.98f, 0.52f, 0.18f, 1f), new Color(0.28f, 0.12f, 0.02f, 1f), 0.20f, 0.7f) }
+            }, GetMaterial(new Color(0.98f, 0.86f, 0.32f, 1f), null, 0.10f, 1.05f));
+        }
+
+        // 5. Timber & Steel Pipe Supply Stack
+        GameObject stack = InstantiateModel("Models/SupplyStack", siteProps.transform, "SupplyStack", new Vector3(-0.95f, 0.04f, 1.48f), new Vector3(0.92f, 0.92f, 0.92f), new Vector3(0f, 12f, 0f));
+        if (stack != null)
+        {
+            ApplySlotMaterials(stack, new Dictionary<string, Material>
+            {
+                { "Pallet", GetMaterial(new Color(0.68f, 0.50f, 0.32f, 1f), null, 0.04f, 0.85f) },
+                { "Wood", GetMaterial(new Color(0.88f, 0.70f, 0.45f, 1f), null, 0.04f, 0.85f) },
+                { "Crate", GetMaterial(new Color(0.78f, 0.58f, 0.36f, 1f), null, 0.04f, 0.9f) },
+                { "Steel", GetMaterial(new Color(0.44f, 0.50f, 0.60f, 1f), null, 0.18f, 0.85f) }
+            }, GetMaterial(woodPlank, null, 0.04f, 0.85f));
+        }
+
+        // 6. Foreground Safety Cones & Striped Hazard Barriers (at z = -1.25..-1.45, cleanly in front of drop lane)
+        var conePalette = new Dictionary<string, Material>
+        {
+            { "Base", GetMaterial(new Color(0.24f, 0.27f, 0.33f, 1f), null, 0.06f, 0.85f) },
+            { "Orange", GetMaterial(new Color(0.98f, 0.52f, 0.22f, 1f), null, 0.10f, 0.9f) },
+            { "White", GetMaterial(new Color(0.97f, 0.98f, 1.0f, 1f), null, 0.08f, 0.85f) }
+        };
+        float[] coneXs = { -4.15f, -3.55f, 3.60f, 4.18f };
+        for (int i = 0; i < coneXs.Length; i++)
+        {
+            GameObject cone = InstantiateModel("Models/SafetyCone", siteProps.transform, $"SafetyCone_{i}", new Vector3(coneXs[i], 0.04f, -1.22f), new Vector3(0.75f, 0.75f, 0.75f));
+            ApplySlotMaterials(cone, conePalette, GetMaterial(new Color(0.98f, 0.52f, 0.22f, 1f), null, 0.10f, 0.9f));
+        }
+
+        var barrierPalette = new Dictionary<string, Material>
+        {
+            { "Steel", GetMaterial(new Color(0.30f, 0.34f, 0.42f, 1f), null, 0.10f, 0.9f) },
+            { "White", GetMaterial(new Color(0.97f, 0.98f, 1.0f, 1f), null, 0.06f, 0.9f) },
+            { "Orange", GetMaterial(new Color(0.98f, 0.48f, 0.20f, 1f), null, 0.08f, 0.9f) },
+            { "Beacon", GetMaterial(new Color(0.99f, 0.82f, 0.24f, 1f), new Color(0.28f, 0.20f, 0.02f, 1f), 0.20f, 0.7f) }
+        };
+        GameObject bL = InstantiateModel("Models/HazardBarrier", siteProps.transform, "HazardBarrier_Left", new Vector3(-2.15f, 0.04f, -1.32f), new Vector3(0.85f, 0.85f, 0.85f), new Vector3(0f, 6f, 0f));
+        ApplySlotMaterials(bL, barrierPalette, GetMaterial(Color.white, null, 0.06f, 0.9f));
+
+        GameObject bR = InstantiateModel("Models/HazardBarrier", siteProps.transform, "HazardBarrier_Right", new Vector3(2.25f, 0.04f, -1.32f), new Vector3(0.85f, 0.85f, 0.85f), new Vector3(0f, -8f, 0f));
+        ApplySlotMaterials(bR, barrierPalette, GetMaterial(Color.white, null, 0.06f, 0.9f));
+    }
+
+    private static void SpawnShippingContainer(Transform parent, string name, Vector3 pos, Vector3 euler, Vector3 scale, Color mainColor)
+    {
+        GameObject container = InstantiateModel("Models/ShippingContainer", parent, name, pos, scale, euler);
+        if (container == null) return;
+
+        Color frameCol = Color.Lerp(mainColor, new Color(0.14f, 0.16f, 0.22f, 1f), 0.28f);
+        Color ribCol = Color.Lerp(mainColor, Color.white, 0.14f);
+        Color steelCol = new Color(0.26f, 0.30f, 0.38f, 1f);
+
+        ApplySlotMaterials(container, new Dictionary<string, Material>
+        {
+            { "Body", GetMaterial(mainColor, null, 0.08f, 1.05f) },
+            { "Frame", GetMaterial(frameCol, null, 0.10f, 1.05f) },
+            { "Rib", GetMaterial(ribCol, null, 0.08f, 0.65f) },
+            { "Steel", GetMaterial(steelCol, null, 0.14f, 0.85f) }
+        }, GetMaterial(mainColor, null, 0.08f, 1.05f));
     }
 
     public static void BuildObstacleBuilding3D(Transform building)

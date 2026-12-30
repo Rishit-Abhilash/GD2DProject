@@ -1,4 +1,5 @@
 # Stylized Cartoon Low-Poly Model: FloorBlock_Heavy
+mtllib CartoonPalette.mtl
 o FloorBlock_Heavy
 v -0.278810 -0.125000 -0.513300
 v 0.278810 -0.125000 -0.513300

@@ -1,4 +1,5 @@
 # Stylized Cartoon Low-Poly Model: ConstructionPad
+mtllib CartoonPalette.mtl
 o ConstructionPad
 v -0.408600 -0.550000 -1.223000
 v 0.408600 -0.550000 -1.223000

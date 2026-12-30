@@ -1,4 +1,5 @@
 # Stylized Cartoon Low-Poly Model: TailRotor
+mtllib CartoonPalette.mtl
 o TailRotor
 v 0.035000 -0.025000 0.000000
 v 0.035000 0.025000 0.000000

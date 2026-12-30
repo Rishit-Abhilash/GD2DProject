@@ -11,7 +11,7 @@ public class CameraFollow2D : MonoBehaviour
     [SerializeField] private float smoothTime = 0.25f;
 
     [Header("Bounds")]
-    [SerializeField] private float minX = -6.0f;
+    [SerializeField] private float minX = -8.2f;
     [SerializeField] private float maxX = 42.0f;
     [SerializeField] private float minY = 0f;
     [SerializeField] private float maxY = 26f;
@@ -22,6 +22,7 @@ public class CameraFollow2D : MonoBehaviour
     void Start()
     {
         anchorOrigin = new Vector3(0f, 0f, transform.position.z);
+        minX = Mathf.Min(minX, -8.2f);
     }
 
     void LateUpdate()
