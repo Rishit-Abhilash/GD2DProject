@@ -6,15 +6,15 @@ public class CameraFollow2D : MonoBehaviour
     [SerializeField] private Transform target;
 
     [Header("Follow Feel")]
-    [SerializeField] private Vector2 baseOffset = new Vector2(0f, -0.5f);
-    [SerializeField] private Vector2 followFactor = new Vector2(0.35f, 0.65f);
+    [SerializeField] private Vector2 baseOffset = new Vector2(0f, -0.3f);
+    [SerializeField] private Vector2 followFactor = new Vector2(0.85f, 0.85f);
     [SerializeField] private float smoothTime = 0.25f;
 
     [Header("Bounds")]
-    [SerializeField] private float minX = -3.5f;
-    [SerializeField] private float maxX = 3.5f;
+    [SerializeField] private float minX = -6.0f;
+    [SerializeField] private float maxX = 42.0f;
     [SerializeField] private float minY = 0f;
-    [SerializeField] private float maxY = 18f;
+    [SerializeField] private float maxY = 26f;
 
     private Vector3 velocity;
     private Vector3 anchorOrigin;

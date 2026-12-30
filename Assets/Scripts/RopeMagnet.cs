@@ -1,27 +1,55 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(Rigidbody2D))]
 public class RopeMagnet : MonoBehaviour
 {
+    [Header("Grab Settings")]
     [SerializeField] private LayerMask floorLayer;   // Set to your Floor layer
-    [SerializeField] private float attachRange = 1f; // How close to the top of the floor to grab
+    [SerializeField] private float attachRange = 1.15f; // How close to the top of the floor to grab
+
+    [Header("Visual Feedback")]
+    [SerializeField] private Color idleColor = new Color(0.18f, 0.21f, 0.26f, 1f);
+    [SerializeField] private Color readyColor = new Color(0.2f, 0.85f, 0.65f, 1f);
+    [SerializeField] private Color holdingColor = new Color(1f, 0.55f, 0.15f, 1f);
+
+    public bool ControlsEnabled { get; set; } = true;
+    public bool IsHolding => attachJoint != null && attachedBody != null;
+    public Rigidbody2D AttachedBody => attachedBody;
+
+    public event Action<Rigidbody2D> OnBlockAttached;
+    public event Action<Rigidbody2D> OnBlockDetached;
 
     private FixedJoint2D attachJoint;
+    private Rigidbody2D attachedBody;
     private Collider2D magnetCol;
+    private SpriteRenderer spriteRenderer;
 
     void Start()
     {
         magnetCol = GetComponent<Collider2D>();
+        spriteRenderer = GetComponent<SpriteRenderer>();
+        UpdateVisual(false);
     }
 
     void Update()
     {
-        if (Mouse.current == null) return;
+        if (attachJoint != null && attachedBody == null)
+        {
+            // Held block was destroyed (e.g., fragile block shattered)
+            Destroy(attachJoint);
+            attachJoint = null;
+        }
+
+        bool hasCandidate = !IsHolding && FindClosestFloor(out _, out _);
+        UpdateVisual(hasCandidate);
+
+        if (!ControlsEnabled || Mouse.current == null) return;
 
         if (Mouse.current.leftButton.wasPressedThisFrame)
         {
-            if (attachJoint != null)
+            if (IsHolding)
             {
                 Detach();
             }
@@ -32,13 +60,13 @@ public class RopeMagnet : MonoBehaviour
         }
     }
 
-    private void TryAttach()
+    private bool FindClosestFloor(out Collider2D closestFloor, out Vector2 closestTopPoint)
     {
-        Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, attachRange, floorLayer);
+        closestFloor = null;
+        closestTopPoint = Vector2.zero;
 
-        Collider2D closestFloor = null;
+        Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, attachRange, floorLayer);
         float closestDist = float.MaxValue;
-        Vector2 closestTopPoint = Vector2.zero;
 
         foreach (Collider2D hit in hits)
         {
@@ -56,9 +84,15 @@ public class RopeMagnet : MonoBehaviour
             }
         }
 
-        if (closestFloor == null) return;
+        return closestFloor != null;
+    }
+
+    private void TryAttach()
+    {
+        if (!FindClosestFloor(out Collider2D closestFloor, out Vector2 closestTopPoint)) return;
 
         Rigidbody2D floorRb = closestFloor.attachedRigidbody;
+        attachedBody = floorRb;
 
         // Add a FixedJoint2D to snap the top of the floor to the bottom of the magnet
         attachJoint = gameObject.AddComponent<FixedJoint2D>();
@@ -72,12 +106,46 @@ public class RopeMagnet : MonoBehaviour
         attachJoint.anchor = transform.InverseTransformPoint(magnetBottomWorld);
         attachJoint.connectedAnchor = floorRb.transform.InverseTransformPoint(closestTopPoint);
         attachJoint.connectedBody = floorRb;
+
+        FloorBlock block = floorRb.GetComponent<FloorBlock>();
+        if (block != null) block.SetHeld(true);
+
+        OnBlockAttached?.Invoke(floorRb);
     }
 
-    private void Detach()
+    public void Detach()
     {
-        Destroy(attachJoint);
-        attachJoint = null;
+        Rigidbody2D released = attachedBody;
+        if (attachJoint != null)
+        {
+            Destroy(attachJoint);
+            attachJoint = null;
+        }
+        attachedBody = null;
+
+        if (released != null)
+        {
+            FloorBlock block = released.GetComponent<FloorBlock>();
+            if (block != null) block.SetHeld(false);
+            OnBlockDetached?.Invoke(released);
+        }
+    }
+
+    private void UpdateVisual(bool hasCandidate)
+    {
+        if (spriteRenderer == null) return;
+        if (IsHolding)
+        {
+            spriteRenderer.color = holdingColor;
+        }
+        else if (hasCandidate)
+        {
+            spriteRenderer.color = readyColor;
+        }
+        else
+        {
+            spriteRenderer.color = idleColor;
+        }
     }
 
     // Draws the grab range circle in the Scene view when the magnet is selected

@@ -6,8 +6,9 @@ public class BuildZone : MonoBehaviour
 {
     [Header("Zone Dimensions")]
     [SerializeField] private float zoneWidth = 4.5f;
-    [SerializeField] private float maxTowerHeight = 16f;
+    [SerializeField] private float maxTowerHeight = 28f;
     [SerializeField] private float groundY = -4.45f;
+    [SerializeField] private float padStepX = 6.5f;
 
     [Header("Stability & Scoring")]
     [SerializeField] private float settledSpeedThreshold = 0.35f;
@@ -85,7 +86,7 @@ public class BuildZone : MonoBehaviour
                 }
             }
 
-            if (!block.IsHeld && inX && inY && speed <= settledSpeedThreshold)
+            if (!block.IsHeld && !block.IsCompletedTowerBlock && inX && inY && speed <= settledSpeedThreshold)
             {
                 CurrentStackedBlocks.Add(block);
                 block.WasStacked = true;
@@ -127,7 +128,7 @@ public class BuildZone : MonoBehaviour
             {
                 int perfectPairs = CountPerfectPairs(CurrentStackedBlocks);
                 orderManager.CompleteCurrentOrder(perfectPairs);
-                ClearCompletedTower();
+                LockCompletedTowerAndAdvancePad();
                 stabilityTimer = 0f;
                 OrderStabilityProgress = 0f;
                 orderManager.GenerateNextOrder();
@@ -153,17 +154,23 @@ public class BuildZone : MonoBehaviour
         return count;
     }
 
-    private void ClearCompletedTower()
+    private void LockCompletedTowerAndAdvancePad()
     {
-        List<FloorBlock> toRemove = new List<FloorBlock>(CurrentStackedBlocks);
-        CurrentStackedBlocks.Clear();
-        foreach (FloorBlock b in toRemove)
+        // Keep the completed building physically standing as an obstacle to fly over!
+        foreach (FloorBlock b in CurrentStackedBlocks)
         {
             if (b != null)
             {
-                Destroy(b.gameObject);
+                b.IsCompletedTowerBlock = true;
+                b.WasStacked = true;
             }
         }
+        CurrentStackedBlocks.Clear();
+
+        // Advance the build pad to the next plot on the right
+        Vector3 pos = transform.position;
+        pos.x += padStepX;
+        transform.position = pos;
     }
 
     public void ResetZone()

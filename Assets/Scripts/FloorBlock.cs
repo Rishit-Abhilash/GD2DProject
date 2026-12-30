@@ -23,10 +23,16 @@ public class FloorBlock : MonoBehaviour
     [SerializeField] private float crackImpactSpeed = 4.5f;
     [SerializeField] private float breakImpactSpeed = 7.5f;
 
+    [Header("Initial Air-Drop (Parachute)")]
+    [SerializeField] private float initialDropGravityScale = 0.2f;
+    [SerializeField] private float initialDropLinearDamping = 2.8f;
+
     public BlockColorType BlockType => blockType;
     public bool IsHeld { get; private set; }
     public bool IsCracked { get; private set; }
     public bool WasStacked { get; set; }
+    public bool IsCompletedTowerBlock { get; set; }
+    public bool IsInitialDropping { get; private set; }
     public Rigidbody2D Rb { get; private set; }
 
     public static event Action<FloorBlock> OnFragileBlockBroken;
@@ -39,8 +45,10 @@ public class FloorBlock : MonoBehaviour
     private float spawnGraceTime = 1.2f;
     private float spawnTimer;
     private Color baseColor;
+    private GameObject parachuteVisual;
 
     private static Sprite neutralBlockSprite;
+    private static Sprite parachuteSprite;
 
     void Awake()
     {
@@ -95,7 +103,101 @@ public class FloorBlock : MonoBehaviour
     {
         spawnTimer = spawnGraceTime;
         ApplyTypeProfile();
+        BeginInitialDrop();
         OnBlockSpawned?.Invoke(this);
+    }
+
+    private void BeginInitialDrop()
+    {
+        IsInitialDropping = true;
+        if (Rb != null)
+        {
+            Rb.gravityScale = initialDropGravityScale;
+            Rb.linearDamping = initialDropLinearDamping;
+        }
+        CreateParachuteVisual();
+    }
+
+    private void EndInitialDrop()
+    {
+        if (!IsInitialDropping) return;
+        IsInitialDropping = false;
+
+        if (Rb != null)
+        {
+            Rb.gravityScale = 1f;
+            Rb.linearDamping = 0f;
+        }
+
+        if (parachuteVisual != null)
+        {
+            Destroy(parachuteVisual);
+            parachuteVisual = null;
+        }
+    }
+
+    private void CreateParachuteVisual()
+    {
+        if (parachuteVisual != null) return;
+
+        parachuteVisual = new GameObject("Parachute");
+        parachuteVisual.transform.SetParent(transform, false);
+        parachuteVisual.transform.localPosition = new Vector3(0f, 0.36f, 0f);
+
+        SpriteRenderer sr = parachuteVisual.AddComponent<SpriteRenderer>();
+        sr.sprite = GetOrCreateParachuteSprite();
+        sr.sortingOrder = spriteRenderer != null ? spriteRenderer.sortingOrder - 1 : 0;
+    }
+
+    private static Sprite GetOrCreateParachuteSprite()
+    {
+        if (parachuteSprite != null) return parachuteSprite;
+
+        const int w = 48;
+        const int h = 36;
+        Texture2D tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
+        {
+            filterMode = FilterMode.Point
+        };
+
+        Color clear = new Color(0f, 0f, 0f, 0f);
+        Color canopy = new Color(0.95f, 0.96f, 0.98f, 0.95f);
+        Color stripe = new Color(0.88f, 0.35f, 0.25f, 0.95f);
+        Color cord = new Color(0.22f, 0.24f, 0.28f, 0.9f);
+
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                Color px = clear;
+                // Semi-circle canopy in top half (y >= 16)
+                if (y >= 16)
+                {
+                    float dx = (x - w * 0.5f) / (w * 0.46f);
+                    float dy = (y - 16f) / (h - 17f);
+                    if (dx * dx + dy * dy <= 1f)
+                    {
+                        px = (Mathf.Abs(x - w / 2) < 6) ? stripe : canopy;
+                    }
+                }
+                else
+                {
+                    // Two angled cords from canopy edges to block top
+                    float t = y / 16f;
+                    int leftX = Mathf.RoundToInt(Mathf.Lerp(16f, 5f, t));
+                    int rightX = Mathf.RoundToInt(Mathf.Lerp(32f, 43f, t));
+                    if (Mathf.Abs(x - leftX) <= 1 || Mathf.Abs(x - rightX) <= 1)
+                    {
+                        px = cord;
+                    }
+                }
+                tex.SetPixel(x, y, px);
+            }
+        }
+        tex.Apply();
+
+        parachuteSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.1f), 100f);
+        return parachuteSprite;
     }
 
     void Update()
@@ -144,6 +246,10 @@ public class FloorBlock : MonoBehaviour
     public void SetHeld(bool held)
     {
         IsHeld = held;
+        if (held)
+        {
+            EndInitialDrop();
+        }
     }
 
     public void SetFriction(float friction)
@@ -156,6 +262,17 @@ public class FloorBlock : MonoBehaviour
 
     void OnCollisionEnter2D(Collision2D collision)
     {
+        if (IsInitialDropping)
+        {
+            // Ignore mid-air brushes with other parachuting blocks so they keep floating down
+            FloorBlock otherBlock = collision.gameObject.GetComponent<FloorBlock>();
+            if (otherBlock != null && otherBlock.IsInitialDropping)
+                return;
+
+            EndInitialDrop();
+            return; // Soft parachute landing shouldn't shatter yellow blocks
+        }
+
         if (blockType != BlockColorType.Yellow) return;
         if (spawnTimer > 0f) return;
 
