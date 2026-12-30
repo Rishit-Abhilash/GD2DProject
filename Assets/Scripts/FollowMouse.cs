@@ -4,12 +4,22 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(Rigidbody2D))]
 public class FollowMouse : MonoBehaviour
 {
-    [SerializeField] private float moveSpeed = 10f;
+    [Header("Movement")]
+    [SerializeField] private float moveSpeed = 5000f;
+    [SerializeField] private float maxForce = 14000f;
     [SerializeField] private bool instantFollow = false;
+
+    [Header("Visual Tilt")]
+    [SerializeField] private float maxTiltAngle = 14f;
+    [SerializeField] private float tiltSensitivity = 2.5f;
+    [SerializeField] private float tiltSmoothSpeed = 8f;
+
+    public bool ControlsEnabled { get; set; } = true;
 
     private Camera mainCam;
     private Rigidbody2D rb;
     private Vector2 targetPos;
+    private float currentTilt;
 
     void Start()
     {
@@ -20,25 +30,36 @@ public class FollowMouse : MonoBehaviour
 
     void Update()
     {
-        if (Mouse.current == null) return;
+        if (!ControlsEnabled || Mouse.current == null || mainCam == null) return;
 
         Vector3 mouseScreenPos = Mouse.current.position.ReadValue();
         mouseScreenPos.z = Mathf.Abs(mainCam.transform.position.z - transform.position.z);
 
         targetPos = mainCam.ScreenToWorldPoint(mouseScreenPos);
+
+        // Subtle visual tilt based on horizontal velocity
+        float desiredTilt = Mathf.Clamp(-rb.linearVelocity.x * tiltSensitivity, -maxTiltAngle, maxTiltAngle);
+        currentTilt = Mathf.LerpAngle(currentTilt, desiredTilt, tiltSmoothSpeed * Time.deltaTime);
+        transform.rotation = Quaternion.Euler(0f, 0f, currentTilt);
     }
 
     void FixedUpdate()
     {
+        if (!ControlsEnabled) return;
+
         if (instantFollow)
         {
             rb.MovePosition(targetPos);
         }
         else
         {
-            //Vector2 nextPos = Vector2.Lerp(rb.position, targetPos, moveSpeed * Time.fixedDeltaTime);
-            //rb.MovePosition(nextPos);
-            rb.AddForce(new Vector3( targetPos.x-transform.position.x, targetPos.y - transform.position.y)*moveSpeed);
+            Vector2 delta = targetPos - rb.position;
+            Vector2 force = delta * moveSpeed;
+            if (maxForce > 0f && force.magnitude > maxForce)
+            {
+                force = force.normalized * maxForce;
+            }
+            rb.AddForce(force);
         }
     }
 }
