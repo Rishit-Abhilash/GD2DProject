@@ -290,7 +290,7 @@ public static class Placeholder3DBuilder
         // Convert any newly added 3D models/primitives using incompatible 3D shaders (like URP/Lit) to CartoonToon3D so they render in URP 2D!
         FixIncompatible3DMaterialsInScene();
 
-        // Ensure WeatherVisuals3D and ToonLightingController exist on GameSystems
+        // Ensure WeatherVisuals3D, ToonLightingController, CartoonVFXManager, and SkyCelestialBodies3D exist on GameSystems
         GameObject sys = GameObject.Find("GameSystems");
         if (sys != null)
         {
@@ -298,6 +298,10 @@ public static class Placeholder3DBuilder
                 sys.AddComponent<WeatherVisuals3D>();
             if (sys.GetComponent<ToonLightingController>() == null)
                 sys.AddComponent<ToonLightingController>();
+            if (sys.GetComponent<CartoonVFXManager>() == null)
+                sys.AddComponent<CartoonVFXManager>();
+            if (sys.GetComponent<SkyCelestialBodies3D>() == null)
+                sys.AddComponent<SkyCelestialBodies3D>();
         }
     }
 

@@ -47,6 +47,7 @@ public class FloorBlock : MonoBehaviour
     private GameObject parachuteVisual;
     private float spawnGraceTime = 1.2f;
     private float spawnTimer;
+    private float lastDustTime = -1f;
     private Color baseColor;
     private bool initialized;
 
@@ -179,13 +180,19 @@ public class FloorBlock : MonoBehaviour
                 return;
 
             EndInitialDrop();
+            TrySpawnLandingDust(1.5f);
             return; // Soft parachute landing shouldn't shatter yellow blocks
+        }
+
+        float impact = collision.relativeVelocity.magnitude;
+        if (impact >= 0.9f && !IsHeld)
+        {
+            TrySpawnLandingDust(impact);
         }
 
         if (blockType != BlockColorType.Yellow) return;
         if (spawnTimer > 0f) return;
 
-        float impact = collision.relativeVelocity.magnitude;
         if (impact >= breakImpactSpeed || (IsCracked && impact >= crackImpactSpeed))
         {
             Shatter();
@@ -195,6 +202,19 @@ public class FloorBlock : MonoBehaviour
             IsCracked = true;
             ApplyCrackedVisual();
         }
+    }
+
+    private void TrySpawnLandingDust(float impactSpeed)
+    {
+        if (Time.time - lastDustTime < 0.28f) return;
+        lastDustTime = Time.time;
+
+        Vector3 bottomCenter = col != null
+            ? new Vector3(col.bounds.center.x, col.bounds.min.y, 0f)
+            : transform.position + Vector3.down * 0.34f;
+        float halfW = col != null ? col.bounds.extents.x : 0.64f;
+
+        CartoonVFXManager.Instance?.SpawnLandingDust(bottomCenter, halfW, blockType == BlockColorType.Red);
     }
 
     private void ApplyCrackedVisual()
@@ -207,6 +227,7 @@ public class FloorBlock : MonoBehaviour
 
     private void Shatter()
     {
+        CartoonVFXManager.Instance?.SpawnFragileShatter(transform.position);
         OnFragileBlockBroken?.Invoke(this);
         Destroy(gameObject);
     }

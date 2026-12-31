@@ -119,6 +119,7 @@ public class RopeMagnet : MonoBehaviour
         FloorBlock block = floorRb.GetComponent<FloorBlock>();
         if (block != null) block.SetHeld(true);
 
+        CartoonVFXManager.Instance?.SpawnMagnetGrabEffect(new Vector3(magnetBottomWorld.x, magnetBottomWorld.y, 0f));
         OnBlockAttached?.Invoke(floorRb);
     }
 

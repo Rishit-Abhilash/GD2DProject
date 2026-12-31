@@ -121,7 +121,14 @@ public class WeatherHazardSystem : MonoBehaviour
 
         foreach (FloorBlock b in blocks)
         {
-            if (b != null && b.Rb != null)
+            if (b == null || b.Rb == null) continue;
+
+            // Never push placed/stacked/resting blocks — only blocks held by the helicopter or falling in mid-air!
+            bool inAirOrHeld = b.IsHeld
+                || b.IsInitialDropping
+                || (!b.WasStacked && !b.IsCompletedTowerBlock && Mathf.Abs(b.Rb.linearVelocity.y) > 0.4f);
+
+            if (inAirOrHeld)
             {
                 b.Rb.AddForce(Vector2.right * (dir * windForceBlock));
             }

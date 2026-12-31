@@ -16,9 +16,12 @@ public class OrderManager : MonoBehaviour
     private const string BestScoreKey = "DeadlineCrane_BestScore";
     private const string BestStarsKey = "DeadlineCrane_BestStars";
 
-    [Header("Order Progression")]
-    [SerializeField] private int startingOrderSize = 6;
-    [SerializeField] private int maxOrderSize = 12;
+    [Header("Order Progression (6-8, then -2, +3, -2, +3...)")]
+    [SerializeField] private int firstTowerMin = 6;
+    [SerializeField] private int firstTowerMax = 8;
+    [SerializeField] private int dipStep = 2;
+    [SerializeField] private int riseStep = 3;
+    [SerializeField] private int maxTowerBlocks = 16;
 
     [Header("Overcooked-Style 3-Star Thresholds")]
     [SerializeField] private int oneStarScore = 1000;
@@ -54,6 +57,7 @@ public class OrderManager : MonoBehaviour
     public event Action<int> OnStarEarned;        // 1, 2, or 3
 
     private int highestStarsNotified;
+    private int lastOrderSize;
 
     void Awake()
     {
@@ -101,6 +105,7 @@ public class OrderManager : MonoBehaviour
         PenaltiesScore = 0;
         BrokenFragileCount = 0;
         highestStarsNotified = 0;
+        lastOrderSize = 0;
         IsNewBestScore = false;
         OnScoreChanged?.Invoke(Score, ComboStreak);
         GenerateNextOrder();
@@ -108,7 +113,26 @@ public class OrderManager : MonoBehaviour
 
     public void GenerateNextOrder()
     {
-        int size = Mathf.Clamp(startingOrderSize + CompletedOrders / 2, startingOrderSize, maxOrderSize);
+        int size;
+        if (CompletedOrders == 0 || lastOrderSize <= 0)
+        {
+            // 1st tower: 6 to 8 blocks inclusive
+            size = UnityEngine.Random.Range(firstTowerMin, firstTowerMax + 1);
+        }
+        else if (CompletedOrders % 2 == 1)
+        {
+            // 2nd, 4th, 6th... tower: 2 blocks lower than previous
+            size = lastOrderSize - dipStep;
+        }
+        else
+        {
+            // 3rd, 5th, 7th... tower: 3 blocks higher than previous
+            size = lastOrderSize + riseStep;
+        }
+
+        size = Mathf.Clamp(size, 3, maxTowerBlocks);
+        lastOrderSize = size;
+
         bool exact = CompletedOrders > 0 && (CompletedOrders % 2 == 1);
 
         BuildingOrder order = new BuildingOrder
@@ -166,7 +190,7 @@ public class OrderManager : MonoBehaviour
         }
     }
 
-    public void AwardPlacementScore(bool isPerfectAlignment)
+    public int AwardPlacementScore(bool isPerfectAlignment)
     {
         int earned;
         if (isPerfectAlignment)
@@ -182,14 +206,16 @@ public class OrderManager : MonoBehaviour
 
         TipsAndStackingScore += earned;
         RecalculateScore();
+        return earned;
     }
 
-    public void CompleteCurrentOrder(int perfectPairsCount)
+    public int CompleteCurrentOrder(int perfectPairsCount)
     {
-        if (CurrentOrder == null) return;
+        if (CurrentOrder == null) return 0;
 
         int basePay = CurrentOrder.baseReward;
         int tipBonus = (perfectPairsCount * 50 + ComboStreak * 25) * TipMultiplier;
+        int totalEarned = basePay + tipBonus;
 
         OrdersDeliveredScore += basePay;
         TipsAndStackingScore += tipBonus;
@@ -198,7 +224,8 @@ public class OrderManager : MonoBehaviour
         RecalculateScore();
 
         BuildingOrder finished = CurrentOrder;
-        OnOrderCompleted?.Invoke(finished, basePay + tipBonus);
+        OnOrderCompleted?.Invoke(finished, totalEarned);
+        return totalEarned;
     }
 
     public void RecordFragilePenalty()

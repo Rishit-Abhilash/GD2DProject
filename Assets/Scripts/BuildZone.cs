@@ -5,17 +5,17 @@ using UnityEngine;
 public class BuildZone : MonoBehaviour
 {
     [Header("Zone Dimensions")]
-    [SerializeField] private float zoneWidth = 2.5f;
+    [SerializeField] private float zoneWidth = 2.35f;
     [SerializeField] private float maxTowerHeight = 28f;
     [SerializeField] private float groundY = -4.45f;
-    [SerializeField] private float padStepX = 5.2f;
+    [SerializeField] private float towerSpacingX = 3.0f;
 
     void Start()
     {
-        // Keep BuildZone width synced with the visual BuildPad width
+        // Keep BuildZone width tightly synced with the smaller yellow BuildPad width
         if (transform.localScale.x > 0.5f)
         {
-            zoneWidth = Mathf.Max(2.2f, transform.localScale.x + 0.15f);
+            zoneWidth = Mathf.Clamp(transform.localScale.x, 1.8f, 2.5f);
         }
     }
 
@@ -33,6 +33,7 @@ public class BuildZone : MonoBehaviour
 
     public List<FloorBlock> CurrentStackedBlocks { get; } = new List<FloorBlock>();
     public float OrderStabilityProgress { get; private set; }
+    public float PerfectAlignmentTolerance => perfectAlignmentTolerance;
 
     public event Action OnTowerCollapsed;
 
@@ -40,6 +41,23 @@ public class BuildZone : MonoBehaviour
     private readonly HashSet<FloorBlock> scoredBlocks = new HashSet<FloorBlock>();
     private float stabilityTimer;
     private bool collapseTriggered;
+
+    // Smooth BuildPad slide animation after completing a tower
+    private bool isSlidingPad;
+    private float slideStartX;
+    private float slideTargetX;
+    private float slideElapsed;
+    private const float SlideDuration = 0.65f;
+
+    public float GetAlignmentTargetX()
+    {
+        if (CurrentStackedBlocks.Count > 0)
+        {
+            FloorBlock top = CurrentStackedBlocks[CurrentStackedBlocks.Count - 1];
+            if (top != null) return top.transform.position.x;
+        }
+        return transform.position.x;
+    }
 
     void OnEnable()
     {
@@ -62,6 +80,17 @@ public class BuildZone : MonoBehaviour
 
     void Update()
     {
+        if (isSlidingPad)
+        {
+            slideElapsed += Time.deltaTime;
+            float t = Mathf.Clamp01(slideElapsed / SlideDuration);
+            float ease = t * t * (3f - 2f * t);
+            Vector3 p = transform.position;
+            p.x = Mathf.Lerp(slideStartX, slideTargetX, ease);
+            transform.position = p;
+            if (t >= 1f) isSlidingPad = false;
+        }
+
         if (orderManager == null || collapseTriggered) return;
 
         EvaluateBlocks();
@@ -123,7 +152,15 @@ public class BuildZone : MonoBehaviour
                     ? Mathf.Abs(b.transform.position.x - transform.position.x) <= perfectAlignmentTolerance
                     : Mathf.Abs(b.transform.position.x - CurrentStackedBlocks[i - 1].transform.position.x) <= perfectAlignmentTolerance;
 
-                orderManager.AwardPlacementScore(isPerfect);
+                int earned = orderManager.AwardPlacementScore(isPerfect);
+                if (isPerfect)
+                {
+                    Collider2D bCol = b.GetComponent<Collider2D>();
+                    Vector3 seamPos = bCol != null
+                        ? new Vector3(bCol.bounds.center.x, bCol.bounds.min.y, 0f)
+                        : b.transform.position + Vector3.down * 0.34f;
+                    CartoonVFXManager.Instance?.SpawnPerfectPlacementPop(seamPos, earned, orderManager.TipMultiplier);
+                }
             }
         }
 
@@ -136,7 +173,12 @@ public class BuildZone : MonoBehaviour
             if (stabilityTimer >= orderHoldTime)
             {
                 int perfectPairs = CountPerfectPairs(CurrentStackedBlocks);
-                orderManager.CompleteCurrentOrder(perfectPairs);
+                Vector3 topPos = CurrentStackedBlocks.Count > 0 && CurrentStackedBlocks[CurrentStackedBlocks.Count - 1] != null
+                    ? CurrentStackedBlocks[CurrentStackedBlocks.Count - 1].transform.position + Vector3.up * 0.45f
+                    : transform.position + Vector3.up * 2f;
+
+                int totalReward = orderManager.CompleteCurrentOrder(perfectPairs);
+                CartoonVFXManager.Instance?.SpawnOrderCompleteCelebration(topPos, totalReward);
                 LockCompletedTowerAndAdvancePad();
                 stabilityTimer = 0f;
                 OrderStabilityProgress = 0f;
@@ -176,10 +218,17 @@ public class BuildZone : MonoBehaviour
         }
         CurrentStackedBlocks.Clear();
 
-        // Advance the build pad to the next plot on the right
-        Vector3 pos = transform.position;
-        pos.x += padStepX;
-        transform.position = pos;
+        // Leave a completed concrete foundation pad under the finished tower, then slide the yellow BuildPad closely to the right
+        GameObject donePad = new GameObject("CompletedFoundationPad");
+        donePad.transform.position = transform.position;
+        donePad.transform.localScale = transform.localScale;
+        Placeholder3DBuilder.BuildPad3D(donePad.transform, new Color(0.76f, 0.78f, 0.82f, 1f), new Color(0.36f, 0.86f, 0.54f, 1f));
+
+        // Smoothly slide the active yellow build pad right next to the finished tower!
+        slideStartX = transform.position.x;
+        slideTargetX = (isSlidingPad ? slideTargetX : transform.position.x) + towerSpacingX;
+        slideElapsed = 0f;
+        isSlidingPad = true;
     }
 
     public void ResetZone()
