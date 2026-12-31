@@ -24,6 +24,8 @@ public class GameManager : MonoBehaviour
     [SerializeField] private WeatherHazardSystem weatherSystem;
 
     public GameState State { get; private set; } = GameState.MainMenu;
+    public bool ShiftSucceeded { get; private set; }
+    public float GameOverElapsed { get; private set; }
     public string GameOverReason { get; private set; } = "";
     public string AlertMessage { get; private set; } = "";
     public float AlertTimer { get; private set; }
@@ -46,7 +48,11 @@ public class GameManager : MonoBehaviour
         if (buildZone != null) buildZone.OnTowerCollapsed += HandleTowerCollapsed;
         if (crashDetector != null) crashDetector.OnCrashed += HandleHelicopterCrashed;
         if (dayNightCycle != null) dayNightCycle.OnDayEnded += HandleDayEnded;
-        if (orderManager != null) orderManager.OnOrderCompleted += HandleOrderCompleted;
+        if (orderManager != null)
+        {
+            orderManager.OnOrderCompleted += HandleOrderCompleted;
+            orderManager.OnStarEarned += HandleStarEarned;
+        }
         FloorBlock.OnFragileBlockBroken += HandleFragileBroken;
     }
 
@@ -55,7 +61,11 @@ public class GameManager : MonoBehaviour
         if (buildZone != null) buildZone.OnTowerCollapsed -= HandleTowerCollapsed;
         if (crashDetector != null) crashDetector.OnCrashed -= HandleHelicopterCrashed;
         if (dayNightCycle != null) dayNightCycle.OnDayEnded -= HandleDayEnded;
-        if (orderManager != null) orderManager.OnOrderCompleted -= HandleOrderCompleted;
+        if (orderManager != null)
+        {
+            orderManager.OnOrderCompleted -= HandleOrderCompleted;
+            orderManager.OnStarEarned -= HandleStarEarned;
+        }
         FloorBlock.OnFragileBlockBroken -= HandleFragileBroken;
     }
 
@@ -74,6 +84,11 @@ public class GameManager : MonoBehaviour
 
     void Update()
     {
+        if (State == GameState.GameOver)
+        {
+            GameOverElapsed += Time.unscaledDeltaTime;
+        }
+
         if (AlertTimer > 0f)
         {
             AlertTimer -= Time.deltaTime;
@@ -106,12 +121,14 @@ public class GameManager : MonoBehaviour
     public void StartGame()
     {
         GameOverReason = "";
+        ShiftSucceeded = false;
+        GameOverElapsed = 0f;
         SetState(GameState.Playing);
         if (dayNightCycle != null) dayNightCycle.ResetDay();
         if (crashDetector != null) crashDetector.ResetCrashState();
         if (weatherSystem != null) weatherSystem.SetCalm();
         if (cargoSpawner != null) cargoSpawner.TriggerImmediateDrop();
-        ShowAlert("Finish the contractor's orders before nightfall!", 3.5f);
+        ShowAlert("Stack orders before nightfall to earn 3 Stars!", 3.5f);
     }
 
     public void RestartImmediate()
@@ -144,35 +161,67 @@ public class GameManager : MonoBehaviour
         if (weatherSystem != null) weatherSystem.WeatherEnabled = playing;
     }
 
-    private void HandleTowerCollapsed()
+    private void EndShift(bool succeeded, string reason)
     {
         if (State != GameState.Playing) return;
-        GameOverReason = "Too many floors collapsed at once!";
+        ShiftSucceeded = succeeded;
+        GameOverReason = reason;
+        GameOverElapsed = 0f;
+        if (orderManager != null) orderManager.SaveBestRecord();
         SetState(GameState.GameOver);
+    }
+
+    private void HandleTowerCollapsed()
+    {
+        EndShift(false, "Too many floors collapsed at once!");
     }
 
     private void HandleHelicopterCrashed(string reason)
     {
-        if (State != GameState.Playing) return;
-        GameOverReason = reason;
-        SetState(GameState.GameOver);
+        EndShift(false, reason);
     }
 
     private void HandleDayEnded()
     {
-        if (State != GameState.Playing) return;
-        GameOverReason = "Night fell before the job was finished!";
-        SetState(GameState.GameOver);
+        int stars = orderManager != null ? orderManager.EarnedStars : 0;
+        if (stars >= 1)
+        {
+            EndShift(true, stars == 3 ? "Masterpiece shift — 3 Stars!" : "Day shift finished!");
+        }
+        else
+        {
+            int target = orderManager != null ? orderManager.OneStarScore : 1000;
+            EndShift(false, $"Night fell! Needed {target} pts for 1 Star.");
+        }
     }
 
     private void HandleOrderCompleted(BuildingOrder order, int reward)
     {
-        ShowAlert($"ORDER COMPLETE! +{reward} pts", 3.0f);
+        ShowAlert($"ORDER DELIVERED! +{reward} pts", 3.0f);
+    }
+
+    private void HandleStarEarned(int starCount)
+    {
+        string msg = starCount switch
+        {
+            1 => "1 STAR EARNED!",
+            2 => "2 STARS EARNED!",
+            3 => "3 STARS — MASTER CONTRACTOR!",
+            _ => $"{starCount} STARS EARNED!"
+        };
+        ShowAlert(msg, 3.2f);
     }
 
     private void HandleFragileBroken(FloorBlock block)
     {
-        ShowAlert("YELLOW FRAGILE FLOOR SHATTERED!", 2.5f);
+        if (State != GameState.Playing) return;
+        int pen = 100;
+        if (orderManager != null)
+        {
+            pen = orderManager.FragileBreakPenalty;
+            orderManager.RecordFragilePenalty();
+        }
+        ShowAlert($"FRAGILE FLOOR SHATTERED! -{pen} pts", 2.6f);
     }
 
     public void ShowAlert(string message, float duration = 2.5f)

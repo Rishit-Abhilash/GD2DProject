@@ -200,7 +200,7 @@ public static class Placeholder3DBuilder
         return root.transform;
     }
 
-    public static void ConvertEntireScene()
+    public static void ConvertEntireScene(bool forceRebuild = false)
     {
         // Camera to 3D Perspective + enable Post Processing so Volume Profiles appear in Game View
         Camera cam = Camera.main;
@@ -218,15 +218,22 @@ public static class Placeholder3DBuilder
 
         // Helicopter (uses the user's Blender HelicopterGame.obj!)
         GameObject heli = GameObject.Find("Helicopter");
-        if (heli != null) BuildHelicopter3D(heli.transform);
+        if (heli != null && (forceRebuild || heli.transform.Find(VisualRootName) == null))
+            BuildHelicopter3D(heli.transform);
 
         // Chain & Magnet
         GameObject chain = GameObject.Find("Chain");
-        if (chain != null) BuildChain3D(chain.transform);
+        if (chain != null)
+        {
+            if (forceRebuild || !HasExistingChainVisuals(chain.transform))
+                BuildChain3D(chain.transform);
+            else
+                RebindExistingMagnetVisual(chain.transform);
+        }
 
-        // Ground Floor (extend slightly further left to comfortably support the bigger construction site)
+        // Ground Floor
         GameObject floor = GameObject.Find("Floor");
-        if (floor != null)
+        if (floor != null && (forceRebuild || floor.transform.Find(VisualRootName) == null))
         {
             floor.transform.position = new Vector3(16.5f, -4.96f, 0f);
             floor.transform.localScale = new Vector3(68f, 1f, 1f);
@@ -235,7 +242,7 @@ public static class Placeholder3DBuilder
 
         // Smaller, tighter Yellow Build Pad
         GameObject buildPad = GameObject.Find("BuildPad");
-        if (buildPad != null)
+        if (buildPad != null && (forceRebuild || buildPad.transform.Find(VisualRootName) == null))
         {
             if (Mathf.Abs(buildPad.transform.position.x) < 1.5f)
             {
@@ -247,23 +254,24 @@ public static class Placeholder3DBuilder
 
         // Bigger Blue Supply / Construction Staging Site
         GameObject dropPad = GameObject.Find("DropZonePad");
-        if (dropPad != null)
+        if (dropPad != null && (forceRebuild || dropPad.transform.Find(VisualRootName) == null))
         {
             dropPad.transform.position = new Vector3(-7.8f, -4.42f, 0f);
             dropPad.transform.localScale = new Vector3(8.8f, 0.14f, 1f);
             BuildConstructionSite3D(dropPad.transform);
         }
 
-        // Obstacle Buildings (shift left building out to frame the wider construction site)
+        // Obstacle Buildings
         GameObject obsL = GameObject.Find("ObstacleBuilding_Left");
-        if (obsL != null)
+        if (obsL != null && (forceRebuild || obsL.transform.Find(VisualRootName) == null))
         {
             obsL.transform.position = new Vector3(-13.8f, -1.46f, 0f);
             BuildObstacleBuilding3D(obsL.transform);
         }
 
         GameObject obsR = GameObject.Find("ObstacleBuilding_Right");
-        if (obsR != null) BuildObstacleBuilding3D(obsR.transform);
+        if (obsR != null && (forceRebuild || obsR.transform.Find(VisualRootName) == null))
+            BuildObstacleBuilding3D(obsR.transform);
 
         // Hide unused conveyor platform off-left
         GameObject sq = GameObject.Find("Square");
@@ -273,8 +281,14 @@ public static class Placeholder3DBuilder
             if (sr != null) sr.enabled = false;
         }
 
-        // Background 3D low-poly cartoon city skyline + drifting clouds
-        BuildBackgroundSkyline3D();
+        // Preserve user's BackgroundSkyline3D edits & newly added buildings unless forceRebuild is requested!
+        if (forceRebuild || GameObject.Find("BackgroundSkyline3D") == null)
+        {
+            BuildBackgroundSkyline3D();
+        }
+
+        // Convert any newly added 3D models/primitives using incompatible 3D shaders (like URP/Lit) to CartoonToon3D so they render in URP 2D!
+        FixIncompatible3DMaterialsInScene();
 
         // Ensure WeatherVisuals3D and ToonLightingController exist on GameSystems
         GameObject sys = GameObject.Find("GameSystems");
@@ -285,6 +299,93 @@ public static class Placeholder3DBuilder
             if (sys.GetComponent<ToonLightingController>() == null)
                 sys.AddComponent<ToonLightingController>();
         }
+    }
+
+    private static bool HasExistingChainVisuals(Transform chainRoot)
+    {
+        for (int i = 0; i < chainRoot.childCount; i++)
+        {
+            if (chainRoot.GetChild(i).Find(VisualRootName) == null)
+                return false;
+        }
+        return chainRoot.childCount > 0;
+    }
+
+    private static void RebindExistingMagnetVisual(Transform chainRoot)
+    {
+        for (int i = 0; i < chainRoot.childCount; i++)
+        {
+            Transform child = chainRoot.GetChild(i);
+            RopeMagnet magnet = child.GetComponent<RopeMagnet>();
+            if (magnet == null) continue;
+
+            Transform vis = child.Find(VisualRootName);
+            if (vis == null) continue;
+
+            MeshRenderer mr = vis.GetComponentInChildren<MeshRenderer>();
+            if (mr != null)
+            {
+                int coreSlot = FindMaterialSlot(mr, "Core", 2);
+                magnet.SetVisual3DRenderer(mr, coreSlot);
+            }
+        }
+    }
+
+    /// <summary>
+    /// URP 2D Renderer does not draw standard 3D URP/Lit materials (they appear invisible).
+    /// This swaps any incompatible 3D MeshRenderer materials in the active scene to Custom/CartoonToon3D
+    /// while preserving their base color and main texture.
+    /// </summary>
+    public static int FixIncompatible3DMaterialsInScene()
+    {
+        int fixedCount = 0;
+        Shader toonShader = GetToonShader();
+        if (toonShader == null) return 0;
+
+        MeshRenderer[] renderers = Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None);
+        foreach (MeshRenderer mr in renderers)
+        {
+            if (mr == null) continue;
+            Material[] mats = mr.sharedMaterials;
+            bool changed = false;
+
+            for (int i = 0; i < mats.Length; i++)
+            {
+                Material m = mats[i];
+                if (m == null || m.shader == null) continue;
+
+                string sName = m.shader.name;
+                // Keep shaders that already support URP 2D rendering
+                if (sName == "Custom/CartoonToon3D" ||
+                    sName == "Custom/LowPoly3D" ||
+                    sName.StartsWith("Universal Render Pipeline/2D/") ||
+                    sName == "Universal Render Pipeline/Unlit" ||
+                    sName.StartsWith("Sprites/"))
+                {
+                    continue;
+                }
+
+                // Preserve existing color & texture when upgrading to CartoonToon3D
+                Color col = Color.white;
+                if (m.HasProperty("_BaseColor")) col = m.GetColor("_BaseColor");
+                else if (m.HasProperty("_Color")) col = m.GetColor("_Color");
+
+                Texture2D tex = null;
+                if (m.HasProperty("_BaseMap")) tex = m.GetTexture("_BaseMap") as Texture2D;
+                else if (m.HasProperty("_MainTex")) tex = m.GetTexture("_MainTex") as Texture2D;
+
+                mats[i] = CreateUniqueMaterial(col, null, 0.08f, 1.0f, tex);
+                changed = true;
+                fixedCount++;
+            }
+
+            if (changed)
+            {
+                mr.sharedMaterials = mats;
+            }
+        }
+
+        return fixedCount;
     }
 
     public static void BuildHelicopter3D(Transform heli)

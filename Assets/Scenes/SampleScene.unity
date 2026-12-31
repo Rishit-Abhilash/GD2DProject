@@ -7272,7 +7272,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0.5}
-  m_LocalScale: {x: 1, y: 1, z: 6.2}
+  m_LocalScale: {x: 1, y: 1, z: 6.78}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 604428322}
@@ -8402,6 +8402,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::OrderManager
   startingOrderSize: 6
   maxOrderSize: 12
+  oneStarScore: 1000
+  twoStarScore: 2400
+  threeStarScore: 4200
+  fragileBreakPenalty: 100
 --- !u!114 &1598839407
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -13,22 +13,82 @@ public class BuildingOrder
 
 public class OrderManager : MonoBehaviour
 {
+    private const string BestScoreKey = "DeadlineCrane_BestScore";
+    private const string BestStarsKey = "DeadlineCrane_BestStars";
+
     [Header("Order Progression")]
     [SerializeField] private int startingOrderSize = 6;
     [SerializeField] private int maxOrderSize = 12;
+
+    [Header("Overcooked-Style 3-Star Thresholds")]
+    [SerializeField] private int oneStarScore = 1000;
+    [SerializeField] private int twoStarScore = 2400;
+    [SerializeField] private int threeStarScore = 4200;
+    [SerializeField] private int fragileBreakPenalty = 100;
 
     public BuildingOrder CurrentOrder { get; private set; }
     public int CompletedOrders { get; private set; }
     public int Score { get; private set; }
     public int ComboStreak { get; private set; }
+    public int TipMultiplier => Mathf.Clamp(1 + ComboStreak / 2, 1, 4);
+
+    // Overcooked-style itemized score receipt fields
+    public int OrdersDeliveredScore { get; private set; }
+    public int TipsAndStackingScore { get; private set; }
+    public int PenaltiesScore { get; private set; }
+    public int BrokenFragileCount { get; private set; }
+
+    public int OneStarScore => oneStarScore;
+    public int TwoStarScore => twoStarScore;
+    public int ThreeStarScore => threeStarScore;
+    public int FragileBreakPenalty => fragileBreakPenalty;
+
+    public int EarnedStars => CalculateStars(Score);
+    public int BestScore { get; private set; }
+    public int BestStars { get; private set; }
+    public bool IsNewBestScore { get; private set; }
 
     public event Action<BuildingOrder> OnOrderGenerated;
     public event Action<BuildingOrder, int> OnOrderCompleted;
     public event Action<int, int> OnScoreChanged; // score, combo
+    public event Action<int> OnStarEarned;        // 1, 2, or 3
+
+    private int highestStarsNotified;
+
+    void Awake()
+    {
+        BestScore = PlayerPrefs.GetInt(BestScoreKey, 0);
+        BestStars = PlayerPrefs.GetInt(BestStarsKey, 0);
+    }
 
     void Start()
     {
         GenerateNextOrder();
+    }
+
+    public int CalculateStars(int scoreValue)
+    {
+        if (scoreValue >= threeStarScore) return 3;
+        if (scoreValue >= twoStarScore) return 2;
+        if (scoreValue >= oneStarScore) return 1;
+        return 0;
+    }
+
+    public int GetNextStarTarget()
+    {
+        if (Score < oneStarScore) return oneStarScore;
+        if (Score < twoStarScore) return twoStarScore;
+        return threeStarScore;
+    }
+
+    public float GetProgressToNextStar()
+    {
+        if (Score >= threeStarScore) return 1f;
+        if (Score >= twoStarScore)
+            return Mathf.InverseLerp(twoStarScore, threeStarScore, Score);
+        if (Score >= oneStarScore)
+            return Mathf.InverseLerp(oneStarScore, twoStarScore, Score);
+        return Mathf.InverseLerp(0f, Mathf.Max(1, oneStarScore), Score);
     }
 
     public void ResetOrders()
@@ -36,6 +96,12 @@ public class OrderManager : MonoBehaviour
         CompletedOrders = 0;
         Score = 0;
         ComboStreak = 0;
+        OrdersDeliveredScore = 0;
+        TipsAndStackingScore = 0;
+        PenaltiesScore = 0;
+        BrokenFragileCount = 0;
+        highestStarsNotified = 0;
+        IsNewBestScore = false;
         OnScoreChanged?.Invoke(Score, ComboStreak);
         GenerateNextOrder();
     }
@@ -43,7 +109,6 @@ public class OrderManager : MonoBehaviour
     public void GenerateNextOrder()
     {
         int size = Mathf.Clamp(startingOrderSize + CompletedOrders / 2, startingOrderSize, maxOrderSize);
-        // Mix of both: alternate / introduce exact sequence orders after the first order
         bool exact = CompletedOrders > 0 && (CompletedOrders % 2 == 1);
 
         BuildingOrder order = new BuildingOrder
@@ -55,7 +120,6 @@ public class OrderManager : MonoBehaviour
 
         for (int i = 0; i < size; i++)
         {
-            // Slightly bias toward green/red on bottom, yellow anywhere
             int roll = UnityEngine.Random.Range(0, 10);
             BlockColorType type = roll < 4 ? BlockColorType.Green : (roll < 7 ? BlockColorType.Red : BlockColorType.Yellow);
             order.requiredBlocks.Add(type);
@@ -104,32 +168,75 @@ public class OrderManager : MonoBehaviour
 
     public void AwardPlacementScore(bool isPerfectAlignment)
     {
+        int earned;
         if (isPerfectAlignment)
         {
             ComboStreak++;
-            Score += 50 + ComboStreak * 25;
+            earned = (40 + ComboStreak * 20) * TipMultiplier;
         }
         else
         {
             ComboStreak = 0;
-            Score += 25;
+            earned = 25;
         }
 
-        OnScoreChanged?.Invoke(Score, ComboStreak);
+        TipsAndStackingScore += earned;
+        RecalculateScore();
     }
 
     public void CompleteCurrentOrder(int perfectPairsCount)
     {
         if (CurrentOrder == null) return;
 
-        int bonus = perfectPairsCount * 50 + ComboStreak * 30;
-        int totalEarned = CurrentOrder.baseReward + bonus;
-        Score += totalEarned;
+        int basePay = CurrentOrder.baseReward;
+        int tipBonus = (perfectPairsCount * 50 + ComboStreak * 25) * TipMultiplier;
+
+        OrdersDeliveredScore += basePay;
+        TipsAndStackingScore += tipBonus;
         CompletedOrders++;
 
+        RecalculateScore();
+
         BuildingOrder finished = CurrentOrder;
+        OnOrderCompleted?.Invoke(finished, basePay + tipBonus);
+    }
+
+    public void RecordFragilePenalty()
+    {
+        BrokenFragileCount++;
+        PenaltiesScore += fragileBreakPenalty;
+        ComboStreak = 0; // Breaking a fragile block resets your Overcooked tip streak!
+        RecalculateScore();
+    }
+
+    private void RecalculateScore()
+    {
+        Score = Mathf.Max(0, OrdersDeliveredScore + TipsAndStackingScore - PenaltiesScore);
         OnScoreChanged?.Invoke(Score, ComboStreak);
-        OnOrderCompleted?.Invoke(finished, totalEarned);
+
+        int currentStars = EarnedStars;
+        if (currentStars > highestStarsNotified)
+        {
+            highestStarsNotified = currentStars;
+            OnStarEarned?.Invoke(currentStars);
+        }
+    }
+
+    public void SaveBestRecord()
+    {
+        int stars = EarnedStars;
+        if (Score > BestScore)
+        {
+            BestScore = Score;
+            IsNewBestScore = true;
+            PlayerPrefs.SetInt(BestScoreKey, BestScore);
+        }
+        if (stars > BestStars)
+        {
+            BestStars = stars;
+            PlayerPrefs.SetInt(BestStarsKey, BestStars);
+        }
+        PlayerPrefs.Save();
     }
 
     public Dictionary<BlockColorType, int> GetMissingCounts(List<FloorBlock> stackedBlocks)
